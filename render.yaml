@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: duwit
+    runtime: node
+    plan: starter
+    numInstances: 1
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24.22.3"
+      - key: MODE
+        value: whatsapp
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/duwit-google.json
+      - key: SPREADSHEET_ID
+        sync: false
+      - key: WHATSAPP_PHONE_ID
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: META_APP_SECRET
+        sync: false
+      - key: VERIFY_TOKEN
+        sync: false
+      - key: OWNER_WA_ID
+        sync: false

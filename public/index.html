@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Duwit — Simulator pencatatan keuangan</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="logo" viewBox="0 0 40 40">
+        <rect width="40" height="40" rx="13" fill="#075848" stroke="none" />
+        <path d="M11 13h10a8 8 0 1 1 0 16H11z" fill="#bcf783" stroke="none" />
+        <path
+          d="M22 10v12a4 4 0 1 1-4-4h4"
+          stroke="#075848"
+          stroke-width="3.5"
+        />
+        <path d="M22 8v5" stroke="#bcf783" stroke-width="3.5" />
+      </symbol>
+      <symbol id="help" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M9 9a3 3 0 1 1 4 3q-1 .5-1 2M12 17h.01" />
+      </symbol>
+      <symbol id="reset" viewBox="0 0 24 24">
+        <path d="M4 10a8 8 0 1 1 2 8M4 4v6h6" />
+      </symbol>
+      <symbol id="sheet" viewBox="0 0 24 24">
+        <path d="M5 2h10l5 5v15H5z" fill="#16965a" stroke="none" />
+        <path d="M15 2v5h5" fill="#8ae6bd" stroke="none" />
+        <path
+          d="M8 10h9v8H8zM8 14h9m-5-4v8"
+          stroke="white"
+          stroke-width="1.3"
+        />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" />
+      </symbol>
+      <symbol id="send" viewBox="0 0 24 24">
+        <path d="m3 3 19 9-19 9 3-9z" fill="currentColor" stroke="none" />
+        <path d="M5 12h10" stroke="#07634e" />
+      </symbol>
+      <symbol id="wallet" viewBox="0 0 24 24">
+        <path
+          d="M19 9V7H5a2 2 0 0 1 0-4h12v4M3 5v13a2 2 0 0 0 2 2h14v-4m2-6h-5a3 3 0 0 0 0 6h5zM16 13h.01"
+        />
+      </symbol>
+      <symbol id="in" viewBox="0 0 24 24">
+        <path d="M18 6 6 18M6 7v11h11" />
+      </symbol>
+      <symbol id="out" viewBox="0 0 24 24">
+        <path d="M18 6 6 18M7 6h11v11" />
+      </symbol>
+      <symbol id="lock" viewBox="0 0 24 24">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d="M8 10V7a4 4 0 1 1 8 0v3" />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <div class="brand">
+          <svg><use href="#logo" /></svg>Duwit
+        </div>
+        <button id="guide">
+          <svg><use href="#help" /></svg>Panduan
+        </button>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <h1>Simulasi pencatatan</h1>
+          <p>
+            Kirim pesan seperti di WhatsApp dan lihat transaksi masuk ke
+            spreadsheet.
+          </p>
+        </div>
+        <button id="restore">
+          <svg><use href="#reset" /></svg>Ulangi demo
+        </button>
+      </section>
+      <section class="controls" aria-label="Kontrol simulasi">
+        <label
+          >Pengirim
+          <select id="member">
+            <option>Saya</option>
+            <option>Dina</option>
+          </select></label
+        >
+        <button id="sample">Contoh struk</button>
+        <button id="limit">Anggaran 1jt</button>
+        <button id="family">Rekap keluarga</button>
+      </section>
+      <div class="layout">
+        <section class="chat panel">
+          <div class="bar">
+            <svg><use href="#logo" /></svg>
+            <div><strong>Duwit</strong><small>Simulator WhatsApp</small></div>
+            <span>DEMO</span>
+          </div>
+          <div id="messages" role="log"></div>
+          <form>
+            <div class="examples">
+              <button type="button">Kopi 18rb</button
+              ><button type="button">+ Bonus 500k</button
+              ><button type="button">Bulan ini</button>
+            </div>
+            <div class="compose">
+              <textarea
+                rows="1"
+                maxlength="2500"
+                aria-label="Pesan"
+                placeholder="Ketik transaksi…"
+              ></textarea
+              ><button aria-label="Kirim">
+                <svg><use href="#send" /></svg>
+              </button>
+            </div>
+          </form>
+        </section>
+        <section class="ledger panel">
+          <div class="heading">
+            <h2>
+              <svg><use href="#sheet" /></svg>Spreadsheet
+            </h2>
+            <button id="export">
+              <svg><use href="#download" /></svg>Unduh CSV
+            </button>
+          </div>
+          <div class="cards">
+            <div>
+              <span
+                ><svg><use href="#wallet" /></svg>Saldo</span
+              ><strong id="balance"></strong>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#in" /></svg>Masuk</span
+              ><strong id="income"></strong>
+            </div>
+            <div>
+              <span
+                ><svg><use href="#out" /></svg>Keluar</span
+              ><strong id="expense"></strong>
+            </div>
+          </div>
+          <div class="tablewrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Keterangan</th>
+                  <th>Kategori</th>
+                  <th>Nominal</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <div class="foot">
+            <strong id="count" aria-live="polite"></strong
+            ><span>IDR • WIB</span>
+          </div>
+        </section>
+      </div>
+      <footer>
+        <svg><use href="#lock" /></svg>Data contoh hanya ada di tab ini. Muat
+        ulang untuk menghapus perubahan.
+      </footer>
+    </main>
+    <dialog>
+      <h2>Cara pakai Duwit</h2>
+      <p>
+        Simulator ini tidak mengirim pesan ke WhatsApp atau Google Sheets.
+        Gunakan data contoh. Tombol Contoh struk menyimulasikan hasil
+        pemindaian. Jadwal di simulator hanya menampilkan respons pengaturan dan
+        tidak mengirim notifikasi.
+      </p>
+      <div id="tips"></div>
+      <p>
+        “Batal terakhir” membatalkan seluruh transaksi dalam satu pesan terakhir
+        yang masih aktif. CSV berisi transaksi aktif.
+      </p>
+      <form method="dialog"><button>Mengerti</button></form>
+    </dialog>
+  </body>
+</html>
