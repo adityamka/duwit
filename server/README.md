@@ -1,0 +1,17 @@
+# Aktivasi Duwit untuk pemilik aplikasi
+
+Lakukan sekali lewat komputer dengan akun Google yang akan menyimpan data. Anggota keluarga cukup memakai aplikasi Duwit. Tidak perlu membuat spreadsheet, mengunggah JSON, atau membagikan kata sandi Google.
+
+1. Buka [kode server](https://raw.githubusercontent.com/adityamka/duwit/main/server/Duwit.gs) di Chrome. Tekan **Ctrl+A** lalu **Ctrl+C**.
+2. Di tab lain buka [proyek Apps Script baru](https://script.google.com/home/projects/create). Pastikan akun Google di kanan atas sesuai. Beri nama proyek **Duwit Akun**. Klik area editor **Code.gs**, pilih semua isi contoh di editor, lalu tempel kode dengan **Ctrl+V** dan simpan dengan **Ctrl+S**. Biarkan proyek Duwit lama tetap terpisah.
+3. Untuk membatasi layanan ke keluarga, buka ikon roda gigi **Project Settings → Script properties → Add script property**. Isi nama properti `ALLOWED_EMAILS` dan nilai berupa alamat email pengguna yang diizinkan, dipisahkan koma. Klik **Save script properties**. Anda dapat mengubahnya untuk menambah pengguna. Jika kosong, siapa pun yang tahu URL dapat meminta kode ke email mereka dan memakai kuota Anda. Pembatasan berlaku pada permintaan kode baru.
+4. Kembali ke **Editor**, pilih fungsi **setupDuwit** di sebelah **Run / Jalankan**. Klik **Run**. Tinjau kode dan izin. Google meminta akses Drive untuk menyimpan catatan terenkripsi dan izin mengirim email untuk kode masuk. Beri izin hanya untuk proyek milik Anda yang sudah diperiksa. Tunggu **Execution completed**. Folder **Duwit · Data terenkripsi** muncul di Drive. Jaga agar folder dan proyek tetap privat.
+5. Klik **Deploy / Terapkan → New deployment / Deployment baru**. Klik roda gigi, pilih **Web app / Aplikasi web**. Di **Execute as** pilih **Me / Saya**, lalu **Who has access** pilih **Anyone / Siapa saja** agar aplikasi bisa meminta kode dari Safari. Klik **Deploy**. Bila opsi ini hilang, periksa kebijakan administrator Google Workspace.
+6. Salin **Web app URL** yang berakhir dengan `/exec`. Ini alamat layanan publik. Kirim hanya URL itu kepada pengelola kode Duwit untuk dipasang di aplikasi. Jangan kirim kode verifikasi, kata sandi, isi Drive, atau file JSON. Membuka URL langsung dari browser memakai GET dan tidak menguji layanan POST ini.
+7. Setelah alamat dipasang di aplikasi dan GitHub Pages selesai diperbarui, buka ulang Duwit. Buat akun atau masuk dan pilih **Akun → Verifikasi email** bila akun sudah ada di perangkat. Masukkan kode dari email. Periksa bahwa status di Akun sudah tersinkron. Uji di perangkat kedua menggunakan **Masuk** dengan email dan kata sandi yang sama.
+
+## Untuk pengelola kode
+
+Isi `serverURL` di [docs/config.js](../docs/config.js) dengan URL publik deployment, ubah nama cache di [docs/sw.js](../docs/sw.js), uji dan terbitkan ulang. Saat memperbarui kode Apps Script gunakan **Deploy → Manage deployments → Edit → New version** pada deployment yang sama. Jangan mengganti proyek atau menghapus Script Properties karena pemetaan akun disimpan di sana.
+
+Data keuangan disimpan sebagai berkas terenkripsi di Drive pemilik layanan. Alamat email dipakai untuk pengiriman kode dan identitas akun. Pemilik mengelola akses server dan penyimpanan. Aplikasi memerlukan kata sandi asli untuk membuka data di perangkat baru. Kode email saja tidak dapat memulihkan kunci. Unduhan Excel tidak dienkripsi. Layanan ini untuk penggunaan pribadi atau keluarga, dengan batas kuota Apps Script, MailApp, dan penyimpanan browser.
