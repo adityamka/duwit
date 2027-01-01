@@ -1,0 +1,5 @@
+Local OCR bundles
+Tesseract.js 6.0.1 and Tesseract.js-core from https://github.com/naptha (Apache 2.0, see LICENSE).
+Indonesian language model from the Tesseract project via @tesseract.js-data/ind 1.0.0 (4.0.0_best_int).
+https://github.com/tesseract-ocr/tessdata_fast (Apache 2.0).
+Package notices are included with their respective minified bundles.
