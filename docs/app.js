@@ -1,444 +1,662 @@
 import { money, day, amount, readTotal, csv } from "./model.js";
-const $ = (s) => document.querySelector(s);
-const paths = {
-  home: "M3 10 12 3l9 7v10h-6v-7H9v7H3Z",
-  history: "M3 4v6h6 M3 10a9 9 0 1 1 1 7 M12 7v5l4 2",
-  chart: "M10 3a9 9 0 1 0 11 11H10Z M14 3v7h7a8 8 0 0 0-7-7Z",
-  settings:
-    "M19 10V7H5a2 2 0 0 1 0-4h12v4M3 5v13a2 2 0 0 0 2 2h14v-4m2-6h-5a3 3 0 0 0 0 6h5zM16 13h.01",
-  cloud: "M7 19h11a4 4 0 0 0 0-8 7 7 0 0 0-14-1 5 5 0 0 0 3 9Z",
-  eye: "M2 12Q12-3 22 12 12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
-  plus: "M12 4v16M4 12h16",
-  camera: "M3 7h4l2-3h6l2 3h4v13H3ZM16 13a4 4 0 1 1-8 0 4 4 0 1 1 8 0",
-  down: "M5 19 19 5M5 8v11h11",
-  up: "M5 19 19 5M8 5h11v11",
-  target:
-    "M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 12h.1",
-  next: "m9 6 6 6-6 6",
-  back: "m15 6-6 6 6 6",
-  close: "M5 5l14 14M19 5 5 19",
-  food: "M4 3v6a4 4 0 0 0 8 0V3M8 3v18M20 3v18M20 3q-5 3-4 10h4",
-  bag: "M4 8h16l1 13H3ZM8 10V6a4 4 0 0 1 8 0v4",
-  car: "M3 17V10l3-6h12l3 6v7ZM3 10h18M6 14h1m10 0h1M5 17v3m14-3v3",
-  bolt: "M14 2 4 14h7l-1 8 10-12h-7Z",
-  file: "M5 3h10l4 4v14H5ZM9 11h6M9 15h6",
-};
-const icon = (k) =>
-  '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="' +
-  paths[k] +
-  '"/></svg>';
-const expense = [
-    "Makanan",
-    "Transportasi",
-    "Belanja",
-    "Tagihan",
-    "Kesehatan",
-    "Hiburan",
-    "Pendidikan",
-    "Lainnya",
-  ],
-  income = ["Gaji", "Usaha", "Bonus", "Saldo awal", "Lain-lain"];
-const escape = (s) =>
-  String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-const uid = () => crypto.randomUUID();
-const dateName = (s, opts) =>
-  new Date(s + "T12:00:00").toLocaleDateString("id-ID", opts);
-const month = () => day().slice(0, 7);
-const monthName = (s) =>
-  dateName(s + "-01", { month: "long", year: "numeric" });
-const num = (rows, positive) =>
-  rows.reduce(
-    (n, r) => n + (r.value > 0 === positive ? Math.abs(r.value) : 0),
-    0,
-  );
-const store = "duwit.book.v1",
-  sheet = $("#sheet"),
-  main = $("#main");
-let book,
+import { escape as esc, icon, expense, income } from "./icons.js";
+import {
+  profile,
+  newLedger,
+  balances,
+  validateLedger,
+  mirrorRows,
+  assetCsv,
+  monthly,
+  walletName,
+  addWallet,
+  funds,
+  uid,
+} from "./ledger.js";
+import {
+  hasLegacy,
+  hasAccount,
+  register,
+  unlock,
+  save,
+  randomSecret,
+} from "./account.js";
+import {
+  endpoint,
+  validSecret,
+  post,
+  sharedRequest,
+  pushPrivate,
+  inviteCode,
+  parseInvitation,
+} from "./connect.js";
+import {
+  month,
+  monthName,
+  guide,
+  login,
+  header,
+  nav,
+  home,
+  fundPage,
+  entries,
+  accountPage,
+  reports,
+  sharedStart,
+  action,
+} from "./views.js";
+
+const $ = (q) => document.querySelector(q);
+const sheet = $("#sheet"),
+  main = $("main");
+let session,
+  user,
+  room,
+  shared = false,
   page = "home",
   period = month(),
-  hidden = false,
-  timer,
+  hidden = false;
+let timer,
+  idle,
+  activity,
+  signup,
+  loginBusy = false,
+  busy = false,
   running = false,
   warning = "",
-  saved;
-try {
-  saved = localStorage.getItem(store);
-  book = saved
-    ? JSON.parse(saved)
-    : { book: uid(), revision: 0, members: ["Saya"], rows: [], budgets: {} };
-  if (!Array.isArray(book.rows) || !book.book || !book.members) throw Error();
-} catch (e) {
-  main.textContent =
-    "Data tidak dapat dibuka. Jangan hapus data Safari. Coba buka lagi.";
-  throw e;
-}
+  polling = false;
+const active = () => (shared ? room?.ledger : user.personal);
+const author = () =>
+  shared ? user.name + (room.owner ? " · Pemilik" : " · Mitra") : user.name;
 function notify(msg) {
   clearTimeout(timer);
   $("#toast").textContent = msg;
   $("#toast").hidden = false;
-  timer = setTimeout(() => ($("#toast").hidden = true), 3600);
+  timer = setTimeout(() => ($("#toast").hidden = true), 4000);
 }
-function change(fn) {
-  try {
-    if (saved !== localStorage.getItem(store))
-      throw Error("Data berubah di tab lain. Muat ulang halaman ini.");
-    const b = structuredClone(book);
-    fn(b);
-    b.revision++;
-    b.rows.sort((a, b) => b.date.localeCompare(a.date));
-    const text = JSON.stringify(b);
-    localStorage.setItem(store, text);
-    saved = text;
-    book = b;
-  } catch (e) {
-    alert(
-      e.message.startsWith("Data berubah")
-        ? e.message
-        : "Data belum tersimpan. Periksa ruang penyimpanan.",
-    );
-    return false;
+function issue(msg) {
+  const target = $("#issue");
+  if (target) target.textContent = msg;
+  else if (sheet.open) alert(msg);
+  else notify(msg);
+}
+function touch() {
+  if (!session) return;
+  if (activity && Date.now() - activity >= 300000) {
+    lock();
+    return;
   }
-  sheet.close();
+  activity = Date.now();
+  clearTimeout(idle);
+  idle = setTimeout(lock, 300000);
+}
+function lock() {
+  session = user = room = photoOwner = null;
+  shared = hidden = busy = running = polling = false;
   warning = "";
-  render();
+  page = "home";
+  period = month();
+  clearTimeout(idle);
+  activity = 0;
+  sheet.close();
+  sheet.replaceChildren();
+  $("#photo").value = "";
+  $("#toast").hidden = true;
+  $("header").replaceChildren();
+  $("nav").replaceChildren();
+  showLogin(false);
+}
+function showLogin(create) {
+  signup = create;
+  $("header").hidden = $("nav").hidden = true;
+  main.innerHTML = login(create, hasLegacy());
+  window.scrollTo(0, 0);
+  $("#auth").onsubmit = async (e) => {
+    e.preventDefault();
+    if (loginBusy) return;
+    const form = e.target,
+      fields = Object.fromEntries(new FormData(form));
+    if (create && fields.repeat !== fields.password)
+      return issue("Kedua kata sandi harus sama.");
+    if (create && hasLegacy() && !fields.claim)
+      return issue("Konfirmasi kepemilikan data lama terlebih dahulu.");
+    loginBusy = true;
+    form.querySelector(".primary").disabled = true;
+    try {
+      const result = create
+        ? await register(fields.name.trim(), fields.password, (old) => {
+            const u = profile(fields.name.trim(), old);
+            validateLedger(u.personal);
+            return u;
+          })
+        : await unlock(fields.name.trim(), fields.password);
+      session = result.session;
+      user = result.data;
+      touch();
+      render();
+      sync();
+      window.scrollTo(0, 0);
+      if (create && fields.claim)
+        notify("Catatan lama sudah dikunci di akun Anda.");
+    } catch (err) {
+      issue(err.message);
+    } finally {
+      loginBusy = false;
+      form.querySelector(".primary").disabled = false;
+    }
+  };
+}
+for (const event of ["pointerdown", "keydown", "input", "scroll"])
+  document.addEventListener(event, touch, { passive: true });
+window.addEventListener("pagehide", () => {
+  if (session) lock();
+});
+window.addEventListener("storage", (e) => {
+  if (session && (e.key === session.id || !e.key)) lock();
+});
+document.addEventListener("visibilitychange", () => {
+  document.documentElement.classList.toggle(
+    "obscure",
+    document.hidden && !!session,
+  );
+  if (document.hidden || !session) return;
+  if (Date.now() - activity >= 300000) return lock();
+  if (!sheet.open && page === "home") render();
   sync();
-  return true;
-}
-const total = () => book.rows.reduce((n, r) => n + r.value, 0);
-const entries = (rows) =>
-  rows.length
-    ? '<div class="card entries">' +
-      rows
-        .map((r) => {
-          const i = expense.indexOf(r.category);
-          const type =
-            ["food", "car", "bag", "bolt"][i] ||
-            (r.value > 0 ? "down" : "file");
-          const c =
-            ["#bf6708", "#326db1", "#b84476", "#7454b0"][i] || "#0a775c";
-          return (
-            '<button class="entry" data-edit="' +
-            escape(r.id) +
-            '"><span class="symbol" style="color:' +
-            c +
-            ";background:" +
-            c +
-            '16">' +
-            icon(type) +
-            "</span><span>" +
-            escape(r.title || r.category) +
-            "<small>" +
-            escape(r.member) +
-            " · " +
-            dateName(r.date, {
-              day: "numeric",
-              month: "short",
-              year: "2-digit",
-            }) +
-            '</small></span><b class="' +
-            (r.value > 0 ? "in" : "") +
-            '">' +
-            (hidden && page === "home"
-              ? "•••••"
-              : (r.value > 0 ? "+" : "−") + money(Math.abs(r.value))) +
-            "</b></button>"
-          );
-        })
-        .join("") +
-      "</div>"
-    : '<div class="card empty"><span class="symbol">' +
-      icon("settings") +
-      '</span><h3>Belum ada transaksi</h3><p>Catat pengeluaran hari ini atau masukkan<br>saldo yang sudah Anda miliki.</p><button class="link" data-do="opening">Tambah saldo awal</button></div>';
-const add = '<button data-do="new">' + icon("plus") + "Catat</button>";
-const row = (title, value) =>
-  '<div class="item"><span>' +
-  escape(title) +
-  "</span><b>" +
-  escape(value) +
-  "</b></div>";
-function home() {
-  const rows = book.rows.filter((r) => r.date.startsWith(month())),
-    spent = num(rows, false),
-    limit = book.budgets[month()];
-  const display = (n) => (hidden ? "••••••" : money(n));
-  return (
-    '<section class="hero"><div class="split">Saldo keluarga<button aria-label="Tampilkan atau sembunyikan saldo" data-do="eye">' +
-    icon("eye") +
-    "</button></div><h1>" +
-    display(total()) +
-    '</h1><div class="period">' +
-    monthName(month()) +
-    '</div><div class="money"><div><span class="row">' +
-    icon("down") +
-    "Pemasukan</span><b>" +
-    display(num(rows, true)) +
-    '</b></div><div><span class="row">' +
-    icon("up") +
-    "Pengeluaran</span><b>" +
-    display(spent) +
-    "</b></div></div></section>" +
-    '<div class="action">' +
-    add +
-    '<button data-do="photo">' +
-    icon("camera") +
-    "Foto struk</button></div>" +
-    '<button class="card budget" data-do="budget"><div class="split"><div class="row">' +
-    icon("target") +
-    "Anggaran bulan ini</div>" +
-    icon("next") +
-    "</div>" +
-    (limit
-      ? '<progress class="' +
-        (spent >= limit * 0.8 ? "warn" : "") +
-        '" max="' +
-        limit +
-        '" value="' +
-        Math.min(limit, spent) +
-        '"></progress><small>' +
-        (spent > limit ? "Melebihi " : "Sisa ") +
-        display(Math.abs(limit - spent)) +
-        " dari " +
-        display(limit) +
-        " · " +
-        Math.floor((100 * spent) / limit) +
-        "%</small>"
-      : "<small>Atur batas pengeluaran keluarga</small>") +
-    "</button>" +
-    '<div class="heading"><h2>Transaksi terbaru</h2><button data-go="history">Semua ' +
-    icon("next") +
-    "</button></div>" +
-    entries(book.rows.slice(0, 5))
-  );
-}
-function reports() {
-  const rows = book.rows.filter((r) => r.date.startsWith(period)),
-    a = num(rows, true),
-    b = num(rows, false);
-  return (
-    '<h1>Laporan</h1><div class="split"><button data-do="prev" aria-label="Sebelumnya">' +
-    icon("back") +
-    "</button><h2>" +
-    monthName(period) +
-    '</h2><button data-do="next" aria-label="Selanjutnya" ' +
-    (period >= month() ? "disabled" : "") +
-    ">" +
-    icon("next") +
-    '</button></div><div class="card entries">' +
-    row("Pemasukan", money(a)) +
-    row("Pengeluaran", money(b)) +
-    row("Selisih", money(a - b)) +
-    '</div><div class="card"><h2>Pengeluaran</h2>' +
-    (b
-      ? expense
-          .map((k) => [
-            k,
-            num(
-              rows.filter((r) => r.category === k),
-              false,
-            ),
-          ])
-          .sort((a, b) => b[1] - a[1])
-          .filter((p) => p[1])
-          .map(
-            ([k, n]) =>
-              row(k, money(n)) +
-              '<progress max="' +
-              b +
-              '" value="' +
-              n +
-              '"></progress>',
-          )
-          .join("")
-      : "<p>Belum ada pengeluaran.</p>") +
-    '</div><div class="card stack"><h2>Per anggota</h2>' +
-    book.members
-      .map((m) => {
-        const items = rows.filter((r) => r.member === m);
-        return (
-          "<div><b>" +
-          escape(m) +
-          "</b><p>Masuk " +
-          money(num(items, true)) +
-          " · Keluar " +
-          money(num(items, false)) +
-          "</p></div>"
-        );
-      })
-      .join("") +
-    "</div>"
-  );
-}
-function settings() {
-  return (
-    '<h1>Dompet</h1><section class="card stack"><h2>Google Sheets</h2><p id="status"></p>' +
-    (book.url
-      ? '<button class="primary" data-do="sync">Sinkronkan sekarang</button><button class="danger" data-do="disconnect">Putuskan koneksi</button>'
-      : '<button class="primary" data-do="connect">Hubungkan spreadsheet</button>') +
-    "<p>Transaksi tersimpan di perangkat ini. Sinkronisasi satu arah akan memperbarui tab Transaksi. Gunakan satu perangkat saja.</p></section>" +
-    '<section class="card stack"><h2>Keluarga</h2><p>' +
-    book.members.map(escape).join(" · ") +
-    '</p><button class="secondary" data-do="member">Tambah anggota</button><p>Pilih nama saat mencatat di perangkat ini.</p></section>' +
-    '<section class="card stack"><h2>Data dan pengingat</h2><button class="secondary" data-do="csv">Unduh transaksi CSV</button><button class="secondary" data-do="reminder">Buat pengingat kalender</button><p>Unduh cadangan sebelum menghapus aplikasi atau data Safari. Simpan file hanya di tempat pribadi.</p></section>'
-  );
-}
+  refresh();
+});
+
 function render() {
-  $("nav").innerHTML = Object.entries({
-    home: "Beranda",
-    history: "Riwayat",
-    chart: "Laporan",
-    settings: "Dompet",
-  })
-    .map(
-      ([k, v]) =>
-        '<button data-go="' +
-        k +
-        '" ' +
-        (page === k ? 'aria-current="page"' : "") +
-        ">" +
-        icon(k) +
-        v +
-        "</button>",
-    )
-    .join("");
-  main.innerHTML =
-    page === "home"
-      ? home()
-      : page === "chart"
-        ? reports()
-        : page === "settings"
-          ? settings()
-          : '<div class="split"><h1>Riwayat</h1>' +
-            add +
-            '</div><input id="search" type="search" placeholder="Cari transaksi, kategori, atau anggota"><div id="found">' +
-            entries(book.rows) +
-            "</div>";
+  if (!session) return;
+  $("header").hidden = false;
+  $("header").innerHTML = header(user, shared);
+  const b = active();
+  $("nav").hidden = !b;
+  if (!b) {
+    main.innerHTML = sharedStart(user);
+    return;
+  }
+  $("nav").innerHTML = nav(page);
+  const ribbon = shared
+    ? `<div class="ribbon split"><span>${icon("users")}Bersama · ${room.paired ? "2 akun" : "1 akun"}</span>${room.owner && !room.paired ? action("invite", "Undang", "link", "plus") + '<button aria-label="Segarkan" data-do="refresh">' + icon("refresh") + "</button>" : action("refresh", "Segarkan", "link", "refresh")}</div>`
+    : "";
+  const view = {
+    home: () => home(b, hidden, shared),
+    funds: () => fundPage(b),
+    account: () => accountPage(user, room, shared),
+    chart: () => reports(b, period),
+    history: () =>
+      `<div class="split"><h1>Riwayat</h1>${action("new", "Catat", "link", "plus")}</div><input id="search" type="search" aria-label="Cari transaksi" placeholder="Cari nama, kategori, atau platform"><div id="found">${entries(b, b.rows)}</div>`,
+  };
+  main.innerHTML = ribbon + view[page]();
   if ($("#search"))
     $("#search").oninput = (e) => {
-      let q = e.target.value.trim().toLowerCase();
-      const matches = book.rows.filter((r) =>
-        [r.title, r.member, r.category, r.value, r.date]
+      const q = e.target.value.trim().toLowerCase();
+      const found = b.rows.filter((r) =>
+        [
+          r.title,
+          r.category,
+          r.member,
+          r.date,
+          r.value,
+          walletName(b, r.wallet),
+          walletName(b, r.to),
+        ]
           .join(" ")
           .toLowerCase()
           .includes(q),
       );
       $("#found").innerHTML =
-        q && !matches.length
-          ? "<p>Transaksi tidak ditemukan.</p>"
-          : entries(matches);
+        q && !found.length
+          ? "<p>Tidak ada transaksi yang cocok.</p>"
+          : entries(b, found);
     };
   status();
 }
+function go(next) {
+  page = next;
+  render();
+  window.scrollTo(0, 0);
+}
+function switchBook(both) {
+  shared = both;
+  room = null;
+  hidden = false;
+  period = month();
+  go("home");
+  if (shared && user.pair) refresh();
+}
+
 function modal(title, fields, apply, label = "Simpan") {
-  sheet.innerHTML =
-    '<div class="split"><h2 id="sheetTitle">' +
-    title +
-    '</h2><button aria-label="Tutup" data-do="close">' +
-    icon("close") +
-    "</button></div><form>" +
-    fields +
-    (apply
-      ? '<p id="issue" role="alert"></p><button class="primary">' +
-        label +
-        "</button>"
-      : "") +
-    "</form>";
-  sheet.showModal();
+  sheet.dataset.task = uid();
+  sheet.innerHTML = `<div class="split"><h2 id="sheetTitle">${esc(title)}</h2><button aria-label="Tutup" data-do="close">${icon("close")}</button></div>
+ <form>${fields}${apply ? `<p role="alert" id="issue"></p><button class="primary submit">${label}</button>` : ""}</form>`;
+  if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
-  $("form").onsubmit = (e) => {
+  $("#sheet form").onsubmit = (e) => {
     e.preventDefault();
-    if (apply) apply(Object.fromEntries(new FormData(e.target)));
+    if (apply) run(() => apply(Object.fromEntries(new FormData(e.target))));
   };
 }
-const options = (values, active) =>
+sheet.addEventListener("cancel", (e) => {
+  if (busy) e.preventDefault();
+});
+sheet.addEventListener("close", () => {
+  if (!sheet.open) sheet.replaceChildren();
+});
+async function run(fn) {
+  if (!session || busy) return;
+  const start = session;
+  busy = true;
+  const button = $(".submit");
+  if (button) {
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+  }
+  const delay = setTimeout(() => {
+    if (session === start && !sheet.open) notify("Menghubungkan…");
+  }, 700);
+  if ($("#issue")) $("#issue").textContent = "";
+  try {
+    await fn();
+  } catch (e) {
+    if (session === start) issue(e.message);
+  } finally {
+    clearTimeout(delay);
+    if (button) {
+      button.disabled = false;
+      button.removeAttribute("aria-busy");
+    }
+    if (session === start) busy = false;
+  }
+}
+// Only an encrypted private profile goes into browser storage. Shared snapshots
+// stay in memory during the authorized session and use server-side revisions.
+async function persist(update) {
+  const start = session;
+  const copy = structuredClone(user);
+  update(copy);
+  await save(start, copy, () => session === start);
+  if (session !== start) throw Error("Sesi telah berakhir.");
+  user = copy;
+}
+async function change(edit, message = "Tersimpan") {
+  const b = structuredClone(active());
+  edit(b);
+  b.rows.sort((x, y) => y.date.localeCompare(x.date));
+  validateLedger(b);
+  if (shared) {
+    const start = session;
+    const result = await sharedRequest(user, "write", {
+      ledger: b,
+      revision: room.revision,
+    });
+    if (start !== session) return;
+    room = { ...result, ledger: b };
+  } else {
+    await persist((u) => {
+      u.personal = b;
+      u.mirror.revision++;
+    });
+    warning = "";
+  }
+  sheet.close();
+  render();
+  notify(message);
+  if (!shared) sync();
+}
+function status() {
+  if (!session) return;
+  const m = user.mirror;
+  const state = !m.url
+    ? "Di perangkat"
+    : running
+      ? "Menyalin…"
+      : warning
+        ? "Periksa koneksi"
+        : m.sent === m.revision
+          ? "Tersinkron"
+          : "Menunggu";
+  if ($("#status")) $("#status").textContent = warning || state;
+  if ($("#privateStatus")) $("#privateStatus").textContent = state;
+}
+async function sync(force = false) {
+  if (
+    !session ||
+    running ||
+    !user.mirror.url ||
+    (!force && user.mirror.sent === user.mirror.revision)
+  )
+    return;
+  const start = session,
+    rev = user.mirror.revision;
+  running = true;
+  status();
+  try {
+    const result = await pushPrivate(user);
+    if (session !== start || rev !== user.mirror.revision) return;
+    if (result.version !== 2) {
+      warning = "Perbarui Apps Script untuk menyalin aset dan platform.";
+      return;
+    }
+    // Acknowledgements do not need a second write that could race a subsequent edit.
+    user.mirror.sent = rev;
+    warning = "";
+  } catch (err) {
+    if (session === start) warning = err.message;
+  } finally {
+    if (start === session) {
+      running = false;
+      status();
+      if (user.mirror.revision !== rev) sync();
+    }
+  }
+}
+async function refresh(manual = false) {
+  if (
+    !session ||
+    !shared ||
+    !user.pair ||
+    sheet.open ||
+    polling ||
+    (!manual && busy)
+  )
+    return;
+  const start = session,
+    previous = room,
+    connection = user.pair.token;
+  polling = true;
+  const valid = () =>
+    session === start &&
+    shared &&
+    user.pair?.token === connection &&
+    room === previous &&
+    !sheet.open;
+  try {
+    const result = await sharedRequest(user, "read", {
+      revision: previous?.revision,
+    });
+    if (!valid()) return;
+    if (result.ledger) validateLedger(result.ledger);
+    if (result.ledger || result.paired !== room?.paired) {
+      room = { ...result, ledger: result.ledger || room.ledger };
+      render();
+    } else if (manual) notify("Data sudah terbaru.");
+  } catch (e) {
+    if (valid()) {
+      room = null;
+      render();
+      $("#pairError").textContent = e.message;
+    }
+  } finally {
+    if (session === start) polling = false;
+  }
+}
+async function pair(op, url, invite) {
+  const start = session;
+  const token = user.pair?.url === url ? user.pair.token : randomSecret();
+  // Persist the credential first so a lost HTTP response cannot strand the owner.
+  if (!user.pair || token !== user.pair.token)
+    await persist((u) => {
+      u.pair = { url, token };
+    });
+  if (start !== session) return;
+  const result = await sharedRequest(
+    user,
+    op,
+    op === "create" ? { ledger: newLedger() } : { invite },
+  );
+  if (start !== session) return;
+  validateLedger(result.ledger);
+  room = result;
+  sheet.close();
+  go("home");
+  notify("Buku bersama terhubung");
+}
+async function invitePartner() {
+  const start = session,
+    code = randomSecret();
+  await sharedRequest(user, "invite", { invite: code });
+  if (start !== session) return;
+  modal(
+    "Undang satu orang",
+    `<p>Kirim kode hanya ke pasangan Anda. Berlaku sekali selama 15 menit. Kode baru menggantikan kode sebelumnya.</p>
+ <label>Kode undangan<textarea id="invite" readonly rows="4">${inviteCode(user.pair.url, code)}</textarea></label>
+ ${action("copy", "Salin kode", "primary")}
+ <p>Di perangkat kedua, buat akun sendiri lalu pilih Duwit Bersama → Saya punya undangan. Kedua akun bisa mengubah dan menghapus semua data di buku bersama.</p>`,
+  );
+}
+function connection() {
+  modal(
+    "Google Sheets pribadi",
+    `${guide}
+ <p>Gunakan deployment Duwit.gs terbaru di spreadsheet pribadi Anda. Jangan gunakan alamat dari orang lain.</p>
+ <label>URL aplikasi web<input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec" required></label>
+ <label>Kode pribadi<input name="key" type="password" autocomplete="off" required></label>
+ <p>Transaksi dan aset pribadi disalin ke spreadsheet ini, termasuk perubahan dan penghapusan. Hanya buku bersama yang dapat diakses oleh akun kedua.</p>`,
+    async (f) => {
+      const url = f.url.trim(),
+        key = f.key.trim();
+      if (!endpoint(url) || !validSecret(key))
+        throw Error("Periksa URL /exec dan kode pribadi 64 karakter.");
+      const check = structuredClone(user);
+      Object.assign(check.mirror, { url, key });
+      check.mirror.revision++;
+      const start = session;
+      const result = await pushPrivate(check);
+      if (start !== session) return;
+      if (result.version !== 2)
+        throw Error(
+          "Perbarui deployment Apps Script ke versi terbaru terlebih dahulu.",
+        );
+      await persist((u) => {
+        u.mirror = { ...check.mirror, sent: check.mirror.revision };
+      });
+      warning = "";
+      sheet.close();
+      render();
+      notify("Google Sheets terhubung");
+    },
+    "Hubungkan",
+  );
+}
+
+const options = (values, chosen) =>
   values
-    .map(
-      (v) =>
-        "<option " +
-        (v === active ? "selected" : "") +
-        ">" +
-        escape(v) +
-        "</option>",
+    .map((v) => `<option ${v === chosen ? "selected" : ""}>${esc(v)}</option>`)
+    .join("");
+const walletOptions = (chosen) =>
+  active()
+    .wallets.map(
+      (w) =>
+        `<option value="${w.id}" ${w.id === chosen ? "selected" : ""}>${esc(walletName(active(), w.id))}</option>`,
     )
     .join("");
-function editor(item = {}, scan = false) {
-  const plus = item.value > 0 || item.category === "Saldo awal";
+const field = (name, label, value = "", hint = "0", required = true) =>
+  `<label>${label}<input name="${name}" inputmode="numeric" maxlength="15" placeholder="${hint}" ${required ? "required" : ""} value="${esc(value)}"></label>`;
+const removeBtn = (type, id) =>
+  id
+    ? `<button type="button" class="danger" data-remove="${type}" data-id="${id}">Hapus ${{ rows: "transaksi", wallets: "platform", assets: "aset" }[type]}</button>`
+    : "";
+const scope = () =>
+  `<p class="scope">${icon(shared ? "users" : "lock")}${shared ? "Duwit Bersama" : "Pribadi"} · ${esc(user.name)}</p>`;
+function editor(item = {}, scan = false, transfer = !!item.to) {
+  const b = active();
+  if (transfer && b.wallets.length < 2) {
+    modal(
+      "Pindah dana",
+      "<p>Tambahkan platform kedua terlebih dahulu, misalnya rekening tabungan.</p>" +
+        action("cold", "Tambah Duwit Dingin", "primary") +
+        action("hot", "Tambah Duwit Panas", "secondary"),
+    );
+    return;
+  }
+  const positive = item.value > 0 || item.category === "Saldo awal";
+  const target = b.wallets.find(
+    (w) => w.id !== (item.wallet || b.wallets[0].id),
+  );
   modal(
-    item.id ? "Ubah transaksi" : "Catat transaksi",
-    (scan
-      ? "<p>Periksa hasil pembacaan struk. Isi bagian yang belum terbaca.</p>"
-      : "") +
-      '<div class="segment"><label><input type="radio" name="kind" value="out" ' +
-      (!plus ? "checked" : "") +
-      '><span>Pengeluaran</span></label><label><input type="radio" name="kind" value="in" ' +
-      (plus ? "checked" : "") +
-      "><span>Pemasukan</span></label></div>" +
-      '<label>Nominal (Rp)<input name="value" inputmode="numeric" maxlength="15" placeholder="0" required value="' +
-      (Math.abs(item.value) || "") +
-      '"></label>' +
-      '<label>Keterangan<input name="title" placeholder="Misalnya, makan siang" maxlength="100" value="' +
-      escape(item.title || "") +
-      '"></label>' +
-      '<label>Kategori<select name="category">' +
-      options(plus ? income : expense, item.category) +
-      "</select></label>" +
-      '<div class="action"><label>Anggota<select name="member">' +
-      options(book.members, item.member) +
-      '</select></label><label>Tanggal<input name="date" type="date" required max="' +
-      day() +
-      '" value="' +
-      (item.date || day()) +
-      '"></label></div>' +
-      (item.id
-        ? '<button type="button" class="danger" data-remove="' +
-          item.id +
-          '">Hapus transaksi</button>'
-        : ""),
-    (f) => {
+    transfer ? "Pindah dana" : item.id ? "Ubah transaksi" : "Catat transaksi",
+    scope() +
+      (scan
+        ? "<p>Periksa hasil pembacaan struk dan lengkapi data yang kosong.</p>"
+        : "") +
+      (transfer
+        ? "<p>Perpindahan antarplatform tidak mengubah total uang dan tidak dihitung sebagai pengeluaran.</p>"
+        : `<div class="segment">
+ <label><input type="radio" name="kind" value="out" ${!positive ? "checked" : ""}><span>Pengeluaran</span></label>
+ <label><input type="radio" name="kind" value="in" ${positive ? "checked" : ""}><span>Pemasukan</span></label></div>`) +
+      field("value", "Nominal (Rp)", Math.abs(item.value) || "") +
+      `<label>${transfer ? "Dari platform" : "Sumber dana"}<select name="wallet">${walletOptions(item.wallet)}</select></label>
+ ${transfer ? `<label>Ke platform<select name="to">${walletOptions(item.to || target?.id)}</select></label>` : ""}
+ <label>Keterangan<input name="title" maxlength="100" value="${esc(item.title || "")}" placeholder="${transfer ? "Misalnya, menabung" : "Misalnya, makan siang"}"></label>
+ ${transfer ? "" : `<label>Kategori<select name="category">${options(positive ? income : expense, item.category)}</select></label>`}
+ <label>Tanggal<input name="date" type="date" required max="${day()}" value="${item.date || day()}"></label>
+ ${item.member ? "<p>Dicatat oleh " + esc(item.member) + "</p>" : ""}${removeBtn("rows", item.id)}`,
+    async (f) => {
       const n = amount(f.value);
-      if (!n) {
-        $("#issue").textContent = "Isi nominal rupiah bulat, misalnya 25000.";
-        return;
+      if (!n) throw Error("Isi nominal rupiah bulat, misalnya 25000.");
+      if (transfer && f.wallet === f.to)
+        throw Error("Pilih dua platform berbeda.");
+      if (transfer) {
+        const before = { ...b, rows: b.rows.filter((r) => r.id !== item.id) };
+        const available = balances(before).byWallet.get(f.wallet);
+        if (n > available)
+          throw Error(
+            "Saldo sumber tidak cukup. Tersedia " + money(available) + ".",
+          );
       }
       const entry = {
         id: item.id || uid(),
         title: f.title.trim(),
-        category: f.category,
+        member: item.member || author(),
+        category: transfer ? "Pindah dana" : f.category,
         value: f.kind === "in" ? n : -n,
-        member: f.member,
         date: f.date,
+        wallet: f.wallet,
       };
-      if (
-        change((b) => {
-          b.rows = b.rows.filter((r) => r.id !== item.id);
-          b.rows.unshift(entry);
-        })
-      ) {
-        const limit = book.budgets[month()],
-          spent = num(
-            book.rows.filter((r) => r.date.startsWith(month())),
-            false,
-          );
-        notify(
-          limit && spent >= limit * 0.8
-            ? "Tersimpan · Anggaran terpakai " +
-                Math.floor((100 * spent) / limit) +
-                "%"
-            : "Transaksi tersimpan",
-        );
-      }
+      if (transfer) entry.to = f.to;
+      const rows = [entry, ...b.rows.filter((r) => r.id !== entry.id)];
+      const { limit, spent } = monthly({ ...b, rows }, month());
+      await change(
+        (l) => {
+          l.rows = rows;
+        },
+        limit && spent >= limit * 0.8
+          ? "Tersimpan · Anggaran terpakai " +
+              Math.floor((100 * spent) / limit) +
+              "%"
+          : "Transaksi tersimpan",
+      );
     },
   );
-  $("form").onchange = (e) => {
+  $("#sheet form").onchange = (e) => {
     if (e.target.name === "kind")
       $("select[name=category]").innerHTML = options(
         e.target.value === "in" ? income : expense,
       );
   };
+}
+function walletEditor(fund, item = {}) {
+  const balance = item.id ? balances(active()).byWallet.get(item.id) : 0;
+  modal(
+    (item.id ? "Atur " : "Tambah ") + funds[fund],
+    scope() +
+      `<label>Nama platform<input name="name" maxlength="50" required placeholder="${fund === "hot" ? "Tunai, BCA, atau GoPay" : "Deposito, Jago, atau reksa dana"}" value="${esc(item.name || "")}"></label>
+ <p>Gunakan nama penyimpanan saja, tanpa nomor rekening atau PIN.</p>` +
+      (item.id
+        ? `<b>Saldo ${money(balance)}</b>
+ ${action("walletOpening", "Catat saldo awal", "secondary", "plus")}${action("walletTransfer", "Pindah dana dari sini", "secondary", "switch")}
+ ${removeBtn("wallets", item.id)}`
+        : field("initial", "Saldo awal (opsional)", "", "0", false)),
+    async (f) => {
+      const n = amount(f.initial || "0");
+      if (f.initial && f.initial !== "0" && !n)
+        throw Error("Periksa saldo awal.");
+      await change((l) =>
+        addWallet(
+          l,
+          { id: item.id || uid(), fund, name: f.name },
+          n,
+          user.name,
+        ),
+      );
+    },
+  );
+  sheet.dataset.wallet = item.id || "";
+}
+function assetEditor(item = {}) {
+  modal(
+    item.id ? "Ubah aset" : "Tambah aset",
+    scope() +
+      `
+ <label>Nama barang<input name="name" maxlength="100" required placeholder="Misalnya, iPhone 13 128GB bekas" value="${esc(item.name || "")}"></label>
+ <small>Sertakan model dan kondisi barang. Pencarian mengirim nama barang ke SerpApi melalui Apps Script pribadi Anda.</small>
+ ${action("prices", "Cari harga termurah", "secondary", "search")}
+ <div id="offer" aria-live="polite"></div>
+ ${field("qty", "Jumlah unit", item.qty || 1)}
+ ${field("price", "Perkiraan harga jual per unit (Rp)", item.price || "")}
+ <div class="summary"><small>Perkiraan nilai jual seluruh unit</small><h2 id="valuation"></h2></div>
+ ${removeBtn("assets", item.id)}`,
+    async (f) => {
+      const a = {
+        id: item.id || uid(),
+        name: f.name.trim(),
+        qty: amount(f.qty),
+        price: amount(f.price),
+      };
+      if (!a.name || !a.price || !a.qty || a.qty > 9999)
+        throw Error("Isi nama, jumlah 1–9.999 unit, dan harga per unit.");
+      await change((l) => {
+        l.assets = [a, ...l.assets.filter((x) => x.id !== a.id)];
+      }, "Aset tersimpan");
+    },
+  );
+  $("#sheet form").oninput = (e) => {
+    if (e.target.name === "name") $("#offer").replaceChildren();
+    const v = amount($("[name=qty]").value) * amount($("[name=price]").value);
+    $("#valuation").textContent = v && Number.isSafeInteger(v) ? money(v) : "—";
+  };
+  $("[name=qty]").dispatchEvent(new Event("input", { bubbles: true }));
+}
+async function prices() {
+  const target = $("#offer"),
+    input = $("[name=name]"),
+    query = input.value.trim();
+  if (query.length < 3)
+    throw Error("Isi nama barang dan model terlebih dahulu.");
+  if (!user.mirror.url) {
+    target.innerHTML =
+      "<p>Hubungkan Google Sheets pribadi dan siapkan SerpApi di menu Akun terlebih dahulu. Anda tetap bisa mengisi harga manual.</p>" +
+      guide;
+    return;
+  }
+  target.textContent = "Mencari di Google Shopping Indonesia…";
+  try {
+    const { offer, checked } = await post(user.mirror.url, {
+      action: "prices",
+      key: user.mirror.key,
+      query,
+    });
+    if (!target.isConnected || query !== input.value.trim()) return;
+    if (
+      !offer ||
+      !Number.isSafeInteger(offer.price) ||
+      offer.price < 1 ||
+      !/^https:\/\//i.test(offer.link)
+    ) {
+      target.textContent =
+        "Belum ada harga yang cocok. Ubah nama atau isi harga manual.";
+      return;
+    }
+    target.innerHTML = `<div class="summary stack"><small>Termurah dari hasil yang cocok · ${esc(new Date(checked).toLocaleDateString("id-ID"))}</small>
+ <h2>${money(offer.price)}</h2><a target="_blank" rel="noopener noreferrer" href="${esc(offer.link)}">${esc(offer.source)} · ${esc(offer.title)} ↗</a>
+ <small>Periksa kondisi dan varian. Harga penawaran belum termasuk ongkir.</small>
+ <button type="button" class="primary" data-value="${offer.price}">Gunakan harga ini</button></div>`;
+  } catch (e) {
+    if (target.isConnected && query === input.value.trim())
+      target.textContent = e.message;
+  }
 }
 function download(name, type, text) {
   const a = document.createElement("a");
@@ -447,157 +665,7 @@ function download(name, type, text) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
-function status() {
-  const done = book.sent === book.revision;
-  $("#sync").innerHTML =
-    icon("cloud") +
-    (!book.url
-      ? "Di perangkat"
-      : running
-        ? "Mengirim…"
-        : warning
-          ? "Periksa koneksi"
-          : done
-            ? "Tersinkron"
-            : "Menunggu");
-  if ($("#status"))
-    $("#status").textContent = !book.url
-      ? "Belum terhubung."
-      : running
-        ? "Sedang menyalin transaksi…"
-        : warning ||
-          (done
-            ? "Transaksi tersalin ke spreadsheet."
-            : "Menunggu koneksi internet.");
-}
-async function sync(force = false) {
-  if (running || !book.url || (!force && book.sent === book.revision)) return;
-  const rev = book.revision;
-  running = true;
-  status();
-  try {
-    const { url, key, book: id, revision, rows } = book;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      body: JSON.stringify({ key, book: id, revision, rows }),
-      signal: AbortSignal.timeout(45000),
-    });
-    const { status: result } = await res.json();
-    if (book.revision !== rev || saved !== localStorage.getItem(store)) return;
-    if (result === "ok") {
-      const updated = { ...book, sent: rev };
-      const text = JSON.stringify(updated);
-      localStorage.setItem(store, text);
-      saved = text;
-      book = updated;
-      warning = "";
-    } else
-      warning =
-        {
-          key: "Kode pribadi tidak cocok.",
-          device: "Spreadsheet sudah terhubung ke perangkat lain.",
-          occupied: "Tab Transaksi berisi data lain. Gunakan tab kosong.",
-          older: "Data spreadsheet lebih baru. Sinkronisasi dihentikan.",
-        }[result] || "Periksa pengaturan Apps Script.";
-  } catch {
-    if (rev === book.revision)
-      warning = "Tersimpan lokal. Periksa jaringan dan URL Apps Script.";
-  } finally {
-    running = false;
-    status();
-    if (rev !== book.revision) sync();
-  }
-}
 const actions = {
-  close: () => sheet.close(),
-  new: () => editor(),
-  opening: () => editor({ category: "Saldo awal" }),
-  eye: () => {
-    hidden = !hidden;
-    render();
-  },
-  photo: () => $("#photo").click(),
-  sync: () => sync(true),
-  prev: () => move(-1),
-  next: () => move(1),
-  budget: () =>
-    modal(
-      "Anggaran " + monthName(month()),
-      '<label>Batas pengeluaran (Rp)<input name="limit" inputmode="numeric" placeholder="3000000" value="' +
-        (book.budgets[month()] || "") +
-        '"></label><p>Kosongkan untuk menghapus batas.</p>',
-      (f) => {
-        const n = amount(f.limit);
-        if (f.limit && !n) {
-          $("#issue").textContent = "Masukkan nominal yang valid.";
-          return;
-        }
-        change((b) => {
-          if (n) b.budgets[month()] = n;
-          else delete b.budgets[month()];
-        });
-      },
-    ),
-  member: () =>
-    modal(
-      "Tambah anggota",
-      '<label>Nama<input name="member" maxlength="30" required></label>',
-      (f) => {
-        const m = f.member.trim();
-        if (
-          !m ||
-          book.members.some((k) => k.toLowerCase() === m.toLowerCase())
-        ) {
-          $("#issue").textContent = "Gunakan nama yang berbeda.";
-          return;
-        }
-        change((b) => b.members.push(m));
-      },
-    ),
-  connect: () =>
-    modal(
-      "Hubungkan Google Sheets",
-      '<p>Pasang Duwit.gs di spreadsheet pribadi Anda. Gunakan URL deployment Apps Script milik Anda sendiri.</p><label>URL aplikasi web<input type="url" name="url" placeholder="https://script.google.com/macros/s/…/exec" required></label><label>Kode pribadi<input autocomplete="off" type="password" name="key" required></label><p>Data di tab Transaksi akan mengikuti aplikasi, termasuk penghapusan. Kode disimpan di perangkat ini.</p>',
-      (f) => {
-        const url = f.url.trim(),
-          key = f.key.trim();
-        if (
-          !/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(
-            url,
-          ) ||
-          !/^[0-9a-f]{64}$/.test(key)
-        ) {
-          $("#issue").textContent = "Periksa URL /exec dan kode 64 karakter.";
-          return;
-        }
-        change((b) => {
-          b.url = url;
-          b.key = key;
-        });
-      },
-      "Hubungkan",
-    ),
-  disconnect: () => {
-    if (
-      confirm(
-        "Hentikan sinkronisasi? Data yang sudah tersalin tetap ada di Sheets.",
-      )
-    )
-      change((b) => {
-        delete b.url;
-        delete b.key;
-        delete b.sent;
-      });
-  },
-  csv: () =>
-    download(
-      "Duwit-" + day() + ".csv",
-      "text/csv;charset=utf-8",
-      csv(book.rows),
-    ),
   reminder: () =>
     modal(
       "Pengingat harian",
@@ -632,6 +700,140 @@ const actions = {
       },
       "Unduh pengingat",
     ),
+  close: () => sheet.close(),
+  eye: () => {
+    hidden = !hidden;
+    render();
+  },
+  logout: lock,
+  new: () => editor(),
+  opening: () => editor({ category: "Saldo awal" }),
+  transfer: () => editor({}, false, true),
+  walletOpening: () =>
+    editor({ category: "Saldo awal", wallet: sheet.dataset.wallet }),
+  walletTransfer: () => editor({ wallet: sheet.dataset.wallet }, false, true),
+  hot: () => walletEditor("hot"),
+  cold: () => walletEditor("cold"),
+  asset: () => assetEditor(),
+  prices,
+  photo: () => {
+    photoOwner = session;
+    photoSpace = shared;
+    $("#photo").click();
+  },
+  prev: () => move(-1),
+  next: () => move(1),
+  csv: () =>
+    download(
+      "Duwit-" + day() + ".csv",
+      "text/csv;charset=utf-8",
+      csv(mirrorRows(active())),
+    ),
+  exportAssets: () =>
+    download(
+      "Aset-" + day() + ".csv",
+      "text/csv;charset=utf-8",
+      assetCsv(active().assets),
+    ),
+  budget: () =>
+    modal(
+      "Anggaran " + monthName(month()),
+      scope() +
+        field(
+          "limit",
+          "Batas pengeluaran (Rp)",
+          active().budgets[month()] || "",
+          "3000000",
+          false,
+        ) +
+        "<p>Kosongkan untuk menghapus batas.</p>",
+      (f) => {
+        const value = amount(f.limit);
+        if (f.limit && !value) throw Error("Masukkan nominal yang valid.");
+        return change((b) => {
+          if (value) b.budgets[month()] = value;
+          else delete b.budgets[month()];
+        });
+      },
+    ),
+  sync: () => sync(true),
+  connect: connection,
+  disconnect: async () => {
+    if (
+      !confirm(
+        "Hentikan salinan pribadi? Catatan di Sheets dan buku bersama tetap ada.",
+      )
+    )
+      return;
+    await persist((u) => {
+      u.mirror = { book: u.mirror.book, revision: u.mirror.revision + 1 };
+    });
+    warning = "";
+    render();
+  },
+  create: () => pair("create", user.mirror.url),
+  join: () =>
+    modal(
+      "Gabung Duwit Bersama",
+      '<p>Hanya gunakan kode dari orang yang Anda percaya. Buku pribadi tetap terpisah.</p><label>Kode undangan<textarea name="code" rows="4" autocapitalize="off" spellcheck="false" required></textarea></label>',
+      (f) => {
+        const { url, invite } = parseInvitation(f.code);
+        return pair("join", url, invite);
+      },
+      "Gabung",
+    ),
+  invite: invitePartner,
+  copy: async () => {
+    try {
+      await navigator.clipboard.writeText($("#invite").value);
+      if ($("#invite")) $("[data-do=copy]").textContent = "Kode disalin";
+    } catch {
+      $("#invite")?.select();
+      throw Error("Pilih Salin pada kode undangan.");
+    }
+  },
+  refresh: () => refresh(true),
+  revoke: async () => {
+    if (
+      !confirm(
+        "Cabut akses akun kedua dan batalkan undangan? Data di buku bersama tetap ada.",
+      )
+    )
+      return;
+    const start = session;
+    await sharedRequest(user, "revoke");
+    if (session !== start) return;
+    room.paired = false;
+    render();
+    notify("Akses dan undangan dicabut");
+  },
+  leave: async () => {
+    if (
+      !confirm(
+        "Keluar dari Duwit Bersama? Anda perlu undangan baru untuk kembali.",
+      )
+    )
+      return;
+    const start = session;
+    await sharedRequest(user, "leave");
+    if (session !== start) return;
+    await persist((u) => {
+      delete u.pair;
+    });
+    switchBook(false);
+  },
+  forget: async () => {
+    if (
+      !confirm(
+        "Lepas koneksi yang gagal di perangkat ini? Akun kedua perlu undangan baru.",
+      )
+    )
+      return;
+    await persist((u) => {
+      delete u.pair;
+    });
+    switchBook(true);
+  },
 };
 function move(n) {
   const d = new Date(period + "-01T12:00");
@@ -642,24 +844,99 @@ function move(n) {
 document.addEventListener("click", (e) => {
   const el = e.target.closest("button");
   if (!el) return;
-  const { go, do: action, edit, remove } = el.dataset;
-  if (go) {
-    page = go;
-    render();
-    window.scrollTo(0, 0);
-  } else if (action) actions[action]();
-  else if (edit) editor(book.rows.find((r) => r.id === edit));
-  else if (
-    remove &&
-    confirm("Hapus transaksi ini dari Duwit dan salinan Sheets?")
-  )
-    change((b) => {
-      b.rows = b.rows.filter((r) => r.id !== remove);
+  const {
+    go: dest,
+    do: command,
+    edit,
+    remove,
+    asset,
+    wallet,
+    fund,
+    space,
+    reveal,
+    value,
+  } = el.dataset;
+  if (!session) {
+    if (reveal) {
+      const input = $("[name=" + reveal + "]");
+      input.type = input.type === "password" ? "text" : "password";
+      el.innerHTML = icon(input.type === "password" ? "eye" : "off");
+      el.setAttribute(
+        "aria-label",
+        input.type === "password"
+          ? "Tampilkan kata sandi"
+          : "Sembunyikan kata sandi",
+      );
+    }
+    if (command === "toggleLogin" && !loginBusy) showLogin(!signup);
+    return;
+  }
+  if (el.form && el.type === "submit") return;
+  if (busy && command !== "logout") return;
+  if (command === "logout") {
+    lock();
+    return;
+  }
+  if (space) {
+    if (shared !== (space === "shared")) switchBook(space === "shared");
+    return;
+  }
+  if (dest) {
+    go(dest);
+    return;
+  }
+  if (fund) {
+    go("funds");
+    $("#fund-" + fund).scrollIntoView({ block: "center" });
+    return;
+  }
+  if (command) {
+    run(actions[command]);
+    return;
+  }
+  const b = active();
+  if (edit) editor(b.rows.find((r) => r.id === edit));
+  if (asset) assetEditor(b.assets.find((a) => a.id === asset));
+  if (wallet) {
+    const w = b.wallets.find((w) => w.id === wallet);
+    walletEditor(w.fund, w);
+  }
+  if (value) {
+    const field = $("[name=price]");
+    field.value = value;
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    el.textContent = "Harga diterapkan";
+  }
+  if (remove)
+    run(async () => {
+      const id = el.dataset.id;
+      if (
+        remove === "wallets" &&
+        (b.wallets.length === 1 ||
+          b.rows.some((r) => r.wallet === id || r.to === id))
+      )
+        throw Error(
+          "Simpan minimal satu platform. Platform yang masih memiliki riwayat tidak dapat dihapus.",
+        );
+      if (
+        confirm(
+          "Hapus dari buku " +
+            (shared ? "bersama" : "pribadi") +
+            " dan salinan Sheets?",
+        )
+      )
+        await change((next) => {
+          next[remove] = next[remove].filter((item) => item.id !== id);
+        }, "Dihapus");
     });
 });
+let photoOwner, photoSpace;
 $("#photo").onchange = async (e) => {
   const file = e.target.files[0];
-  if (!file) return;
+  if (!file || !session || session !== photoOwner || shared !== photoSpace)
+    return;
+  const current = session;
+  photoOwner = null;
   e.target.value = "";
   let worker;
   let info = { category: "Belanja" };
@@ -688,10 +965,11 @@ $("#photo").onchange = async (e) => {
     info.title = data.text.trim().split("\n")[0].slice(0, 80);
     info.value = -readTotal(data.text);
   } catch {
-    notify("Struk belum terbaca. Isi secara manual.");
+    if (current === session) notify("Struk belum terbaca. Isi secara manual.");
   } finally {
     worker?.terminate();
     if (
+      current === session &&
       sheet.open &&
       sheet.dataset.task === task &&
       $("#sheetTitle").textContent === "Membaca struk"
@@ -701,23 +979,23 @@ $("#photo").onchange = async (e) => {
     }
   }
 };
-window.addEventListener("online", () => sync());
-window.addEventListener("storage", (e) => {
-  if (e.key === store && !sheet.open) location.reload();
-});
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    if (!sheet.open && page === "home") render();
-    sync();
-  }
+window.addEventListener("online", () => {
+  sync();
+  refresh();
 });
 setInterval(() => {
-  if (!document.hidden && navigator.onLine && !warning.startsWith("Kode"))
-    sync();
-}, 90000);
+  if (!document.hidden && navigator.onLine && session && !busy) {
+    if (shared) refresh();
+    else if (user.mirror.sent !== user.mirror.revision) sync();
+  }
+}, 30000);
 if ("serviceWorker" in navigator)
   navigator.serviceWorker
     .register("./sw.js")
     .catch(() => notify("Akses luring belum tersedia."));
-render();
-sync();
+try {
+  showLogin(!hasAccount());
+} catch {
+  main.textContent =
+    "Penyimpanan perangkat tidak tersedia. Coba buka Duwit di luar mode privat.";
+}

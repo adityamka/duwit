@@ -1,10 +1,16 @@
-const version = "duwit-v1";
+const version = "duwit-v2";
 const files = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./model.js",
+  "./views.js",
+  "./account.js",
+  "./connect.js",
+  "./icons.js",
+  "./ledger.js",
+  "./art.svg",
   "./manifest.webmanifest",
   "./icon.png",
   "./icon.svg",
@@ -18,7 +24,9 @@ self.addEventListener("install", (e) =>
   e.waitUntil(
     caches
       .open(version)
-      .then((c) => c.addAll(files))
+      .then((c) =>
+        c.addAll(files.map((path) => new Request(path, { cache: "reload" }))),
+      )
       .then(() => self.skipWaiting()),
   ),
 );

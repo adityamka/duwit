@@ -44,15 +44,29 @@ export function csv(rows) {
   return (
     "\ufeff" +
     [
-      ["Tanggal", "Keterangan", "Kategori", "Masuk", "Keluar", "Anggota", "ID"],
+      [
+        "Tanggal",
+        "Keterangan",
+        "Kategori",
+        "Masuk",
+        "Keluar",
+        "Anggota",
+        "ID",
+        "Platform",
+        "Tujuan",
+        "Nilai pindahan",
+      ],
       ...rows.map((r) => [
         r.date,
         r.title || r.category,
         r.category,
         Math.max(0, r.value),
-        Math.max(0, -r.value),
+        r.to ? 0 : Math.max(0, -r.value),
         r.member,
         r.id,
+        r.fund || "",
+        r.target || "",
+        r.to ? -r.value : 0,
       ]),
     ]
       .map((a) => a.map(safe).join(","))
