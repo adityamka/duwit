@@ -1,0 +1,26 @@
+name: Check Duwit web
+on:
+  workflow_dispatch:
+  push:
+    paths: ['docs/**', 'sheets/**', '.github/workflows/web.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test sheets/check.mjs
+      - name: Verify published install files
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --max-time 15 https://adityamka.github.io/duwit/app.js | cmp docs/app.js -; then break; fi
+            sleep 15
+          done
+          for asset in index.html app.js style.css model.js sw.js icon.png manifest.webmanifest ocr/ind.traineddata.gz ocr/tesseract-core-lstm.wasm.js; do
+            curl -fsSL --max-time 30 "https://adityamka.github.io/duwit/$asset" | cmp "docs/$asset" -
+          done
