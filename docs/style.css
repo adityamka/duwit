@@ -98,7 +98,7 @@ form {
 }
 .action {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 .action button,
@@ -116,8 +116,7 @@ form {
   background: var(--pine);
   color: white;
 }
-.secondary,
-.action button + button {
+.secondary {
   background: white;
   border: 1px solid var(--line);
   color: var(--pine);
@@ -352,35 +351,6 @@ input[name="value"] {
   font-weight: 650;
   letter-spacing: -0.6px;
 }
-.segment {
-  display: flex;
-  padding: 4px;
-  border-radius: 14px;
-  background: #e0efee;
-}
-.segment label {
-  flex: 1;
-  display: block;
-}
-.segment input {
-  position: absolute;
-  opacity: 0;
-  width: 1px;
-}
-.segment span {
-  display: block;
-  text-align: center;
-  padding: 10px 4px;
-  border-radius: 11px;
-}
-.segment input:checked + span {
-  background: white;
-  color: var(--pine);
-  box-shadow: 0 1px 5px #0001;
-}
-.segment input:focus-visible + span {
-  outline: 2px solid var(--pine);
-}
 #toast {
   position: fixed;
   z-index: 4;
@@ -430,8 +400,7 @@ input[name="value"] {
   }
 }
 [hidden],
-#issue:empty,
-#offer:empty {
+#issue:empty {
   display: none !important;
 }
 .obscure body {
@@ -889,4 +858,146 @@ nav [aria-current="page"] svg {
 }
 .starter p {
   font-size: 12px;
+}
+.action {
+  gap: 9px;
+}
+.action button {
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 16px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.action .receive {
+  background: var(--blue);
+  color: #092f38;
+}
+.action button svg:last-child {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+}
+.action button svg:first-child {
+  stroke-width: 2;
+}
+.identity,
+#auth,
+#sheet {
+  overflow-wrap: anywhere;
+}
+.empty.stack .primary,
+.empty.stack .secondary,
+#resolve button {
+  width: 100%;
+}
+#launch {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: radial-gradient(circle at 50% 40%, #fff 0, #e4f4f3 64%, #faede9);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  transition: opacity 0.22s ease;
+}
+#launch span {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+#launch img {
+  width: 88px;
+  border-radius: 26px;
+  box-shadow: 0 12px 24px #19606326;
+  animation: arrive 0.8s cubic-bezier(0.17, 0.8, 0.36, 1) both;
+}
+#launch span:before,
+#launch span:after {
+  content: "";
+  position: absolute;
+  width: 86px;
+  height: 86px;
+  border-radius: 30%;
+  border: 2px solid var(--blue);
+  animation: pulse 1.35s ease-out infinite;
+}
+#launch span:after {
+  animation-delay: 0.18s;
+  border-color: var(--pink);
+}
+#launch strong {
+  color: var(--ink);
+  letter-spacing: -1.8px;
+  font-size: 34px;
+  font-weight: 800;
+  animation: rise 0.55s ease 0.22s both;
+}
+#launch.done {
+  opacity: 0;
+  pointer-events: none;
+}
+@keyframes arrive {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.65) rotate(-16deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-5px) scale(1.08) rotate(3deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+@keyframes pulse {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8) rotate(12deg);
+  }
+}
+@keyframes rise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #launch *,
+  #launch span:before,
+  #launch span:after {
+    animation: none;
+  }
+  #launch {
+    transition: none;
+  }
+}
+.login .art {
+  width: clamp(116px, 19vh, 182px);
+  margin: 6px auto 12px;
+}
+.login .card {
+  padding: 18px;
+  gap: 12px;
+}
+.login > p {
+  margin: 4px 0 16px;
+}
+.login .card small {
+  font-size: 12px;
+}
+.login .card small + small {
+  margin-top: -6px;
 }

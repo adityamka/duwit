@@ -2,7 +2,7 @@ name: Check Duwit web
 on:
   workflow_dispatch:
   push:
-    paths: ['docs/**', 'sheets/**', '.github/workflows/web.yml']
+    paths: ['docs/**', 'server/**', 'tests/**', '.github/workflows/web.yml']
 permissions:
   contents: read
 jobs:
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - run: node --test sheets/check.mjs
+      - run: node --test tests/*.test.mjs
       - name: Verify published install files
         run: |
           set -eo pipefail
@@ -22,6 +22,6 @@ jobs:
             if curl -fsSL --max-time 15 "https://adityamka.github.io/duwit/app.js?rev=$GITHUB_SHA-$attempt" | cmp docs/app.js -; then break; fi
             sleep 12
           done
-          for asset in index.html app.js style.css model.js views.js account.js icons.js ledger.js connect.js art.svg sw.js icon.png manifest.webmanifest ocr/ind.traineddata.gz ocr/tesseract-core-lstm.wasm.js; do
+          for asset in index.html app.js style.css model.js views.js account.js icons.js ledger.js connect.js config.js excel.js vendor/fflate.js art.svg sw.js icon.png manifest.webmanifest ocr/ind.traineddata.gz ocr/tesseract-core-lstm.wasm.js; do
             curl -fsSL --max-time 30 "https://adityamka.github.io/duwit/$asset?rev=$GITHUB_SHA" | cmp "docs/$asset" -
           done

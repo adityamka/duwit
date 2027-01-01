@@ -1,4 +1,3 @@
-import { day } from "./model.js";
 export const uid = () => crypto.randomUUID();
 export const funds = {
   hot: "Duwit Panas",
@@ -9,7 +8,7 @@ export function newLedger(old) {
   const pocket = {
     id: uid(),
     fund: "hot",
-    name: old?.rows?.length ? "Dana lama" : "Tunai",
+    name: "Dana siap pakai",
   };
   const wallets = [pocket];
   const entries = (old?.rows || []).map((row) => ({
@@ -18,20 +17,13 @@ export function newLedger(old) {
   }));
   return { wallets, rows: entries, assets: [], budgets: old?.budgets || {} };
 }
-export function profile(name, old) {
-  if (old && (!old.book || !Array.isArray(old.rows)))
-    throw Error("Buku lama tidak dapat dibaca. Jangan hapus data Safari.");
-  const { book = uid(), revision = 0, key, url } = old || {};
-  return {
-    name,
-    account: uid(),
-    personal: newLedger(old),
-    mirror: {
-      book,
-      revision: revision + 1,
-      ...(url && key ? { key, url } : {}),
-    },
-  };
+export function migrateLedger(book) {
+  for (const wallet of book.wallets)
+    if (wallet.name === "Dana lama") wallet.name = "Dana siap pakai";
+  return validateLedger(book);
+}
+export function hasOpening(book) {
+  return book.rows.some((row) => row.category === "Saldo awal");
 }
 export function balances(ledger) {
   const byWallet = new Map(ledger.wallets.map((w) => [w.id, 0]));
@@ -72,7 +64,7 @@ export function walletName(ledger, id) {
   const w = ledger.wallets.find((w) => w.id === id);
   return w ? w.name + " · " + funds[w.fund] : "";
 }
-export function addWallet(ledger, wallet, initial, member) {
+export function addWallet(ledger, wallet) {
   const name = wallet.name.trim();
   if (
     !name ||
@@ -86,26 +78,7 @@ export function addWallet(ledger, wallet, initial, member) {
     throw Error("Gunakan nama platform berbeda untuk jenis dana ini.");
   const index = ledger.wallets.findIndex((w) => w.id === wallet.id);
   if (index >= 0) ledger.wallets[index] = { ...wallet, name };
-  else {
-    ledger.wallets.push({ ...wallet, name });
-    if (initial)
-      ledger.rows.unshift({
-        id: uid(),
-        date: day(),
-        category: "Saldo awal",
-        title: "Saldo awal",
-        value: initial,
-        member,
-        wallet: wallet.id,
-      });
-  }
-}
-export function mirrorRows(ledger) {
-  return ledger.rows.map((r) => ({
-    ...r,
-    fund: walletName(ledger, r.wallet),
-    target: r.to ? walletName(ledger, r.to) : "",
-  }));
+  else ledger.wallets.push({ ...wallet, name });
 }
 export function validateLedger(l) {
   const uuid = (s) => typeof s === "string" && /^[a-f\d-]{36}$/i.test(s);
@@ -160,22 +133,4 @@ export function validateLedger(l) {
     throw Error("Periksa tanggal, nominal, dan platform transaksi.");
   balances(l);
   return l;
-}
-export function assetCsv(assets) {
-  const quote = (t) =>
-    '"' +
-    String(t)
-      .trim()
-      .replace(/^([=+@-])/, "'$1")
-      .replaceAll('"', '""') +
-    '"';
-  return (
-    "\ufeff" +
-    [
-      ["Aset", "Jumlah", "Harga per unit", "Nilai jual"],
-      ...assets.map((a) => [a.name, a.qty, a.price, a.price * a.qty]),
-    ]
-      .map((row) => row.map(quote).join(","))
-      .join("\r\n")
-  );
 }

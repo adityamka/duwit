@@ -1,17 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { service } from "./mock.mjs";
-import { amount, csv, readTotal } from "../docs/model.js";
-
-test("IDR and receipt validation", () => {
-  assert.equal(amount("12.500"), 12500);
-  assert.equal(amount("1,5"), 0);
-  assert.equal(
-    readTotal("SUBTOTAL 60.000\nTOTAL Rp 50.000,00\nTunai 100.000"),
-    50000,
-  );
-  assert.equal(readTotal("Subtotal 25.000\nKembali 15.000"), 0);
-});
 test("Google Apps Script mirror, wrong key, foreign data, edits, replay, deletion and formula safety", () => {
   const s = service();
   const item = {
@@ -35,7 +24,7 @@ test("Google Apps Script mirror, wrong key, foreign data, edits, replay, deletio
   assert.equal(s.post(data), "ok");
   assert.equal(s.grid().length, 2);
   assert.equal(s.grid()[1][1], "'=1+1");
-  assert.match(csv([item]), /'=1\+1/);
+
   assert.equal(s.grid()[1][4], 35000);
   assert.equal(s.post({ ...data, book: crypto.randomUUID() }), "device");
   assert.equal(
@@ -47,73 +36,17 @@ test("Google Apps Script mirror, wrong key, foreign data, edits, replay, deletio
   assert.equal(s.post({ ...data, revision: 3, rows: [] }), "ok");
   assert.equal(s.grid()[1].join(""), "");
 });
-import {
-  newLedger,
-  addWallet,
-  balances,
-  monthly,
-  validateLedger,
-  profile,
-} from "../docs/ledger.js";
-import { inviteCode, parseInvitation } from "../docs/connect.js";
-import { randomSecret } from "../docs/account.js";
+import { newLedger, addWallet } from "../../docs/ledger.js";
+import { randomSecret } from "../../docs/account.js";
 const token = () => ({ account: crypto.randomUUID(), token: randomSecret() });
-test("Bookkeeping separates transfers, assets, opening balances and monthly movements", () => {
-  const l = newLedger(),
-    cold = { id: crypto.randomUUID(), name: "BCA", fund: "cold" };
-  addWallet(l, cold, 4000000, "A");
-  const wallet = l.wallets[0].id;
-  const item = {
-    id: crypto.randomUUID(),
-    member: "D",
-    title: "",
-    category: "Makanan",
-    date: "2026-10-20",
-    wallet,
-    value: -7000,
-  };
-  l.rows.push(item, {
-    ...item,
-    id: crypto.randomUUID(),
-    category: "Pindah dana",
-    to: cold.id,
-    value: -10000,
-  });
-  l.assets.push({
-    id: crypto.randomUUID(),
-    name: "Kamera",
-    price: 1500000,
-    qty: 2,
-  });
-  const stats = balances(validateLedger(l));
-  assert.equal(stats.total, 6993000);
-  assert.equal(stats.cash, 3993000);
-  assert.equal(stats.units, 2);
-  assert.equal(stats.cold, 4010000);
-  assert.equal(stats.hot, -17000);
-  assert.equal(monthly(l, "2026-10").spent, 7000);
-  assert.throws(() => validateLedger({ ...l, wallets: [cold] }));
-  assert.throws(() =>
-    addWallet(l, { ...cold, id: crypto.randomUUID(), name: " bca " }, 0, "D"),
-  );
-  const prior = profile("Adi", {
-    rows: [item],
-    book: crypto.randomUUID(),
-    budgets: {},
-    revision: 4,
-  });
-  assert.equal(balances(prior.personal).cash, -7000);
-  assert.equal(prior.mirror.revision, 5);
-});
 test("Two members only, single-use invite, independent credential, CAS, revocation and no private data", () => {
   const s = service(),
     ledger = newLedger(),
     owner = token(),
     guest = token(),
     third = token();
-  const url = "https://script.google.com/macros/s/test/exec";
   const invite = randomSecret();
-  assert.deepEqual(parseInvitation(inviteCode(url, invite)), { url, invite });
+
   const call = (person, op, fields = {}) =>
     s.request({ action: "shared", op, ...person, ...fields });
   const secret = {
@@ -194,53 +127,4 @@ test("Marketplace selection keeps matching IDR offers only and refuses unauthori
   assert.equal(s.post({ ...query, key: "wrong" }), "key");
   assert.equal(s.request(query).offer.price, 5650000);
   assert.equal(s.request({ ...query, query: "iPhone 13 64GB" }).offer, null);
-});
-import { register, unlock, save } from "../docs/account.js";
-test("Locking separates local accounts, preserves old balances, and rejects stale writes", async (t) => {
-  const data = new Map([
-    [
-      "duwit.book.v1",
-      JSON.stringify({
-        rows: [],
-        book: crypto.randomUUID(),
-        revision: 4,
-        budgets: {},
-      }),
-    ],
-  ]);
-  const old = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key) => data.get(key) ?? null,
-      setItem: (key, v) => data.set(key, v),
-      removeItem: (key) => data.delete(key),
-    },
-  });
-  t.after(() => {
-    if (old) Object.defineProperty(globalThis, "localStorage", old);
-    else delete globalThis.localStorage;
-  });
-  const pass = "examplePassword123";
-  const a = await register("Ayu", pass, (book) => profile("Ayu", book));
-  assert.ok(!data.has("duwit.book.v1"));
-  assert.equal(a.data.mirror.revision, 5);
-  a.data.personal.assets.push({
-    id: crypto.randomUUID(),
-    name: "Rahasia",
-    price: 12345,
-    qty: 1,
-  });
-  await save(a.session, a.data, () => true);
-  assert.doesNotMatch(a.session.saved, /Rahasia|examplePassword123/);
-  await assert.rejects(unlock("Ayu", "wrongpass1"));
-  const b = await register("Dina", pass, (book) => profile("Dina", book));
-  assert.equal(b.data.personal.assets.length, 0);
-  await assert.rejects(register("AYU", pass, () => a.data));
-  const unlocked = await unlock("ayu", pass);
-  assert.deepEqual(unlocked.data, a.data);
-  await save(unlocked.session, a.data, () => true);
-  await assert.rejects(save(a.session, b.data, () => true));
-  data.set(b.session.id, data.get(a.session.id));
-  await assert.rejects(unlock("Dina", pass));
 });

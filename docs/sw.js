@@ -1,4 +1,4 @@
-const version = "duwit-v2";
+const version = "duwit-v3-1";
 const files = [
   "./",
   "./index.html",
@@ -8,6 +8,9 @@ const files = [
   "./views.js",
   "./account.js",
   "./connect.js",
+  "./config.js",
+  "./excel.js",
+  "./vendor/fflate.js",
   "./icons.js",
   "./ledger.js",
   "./art.svg",

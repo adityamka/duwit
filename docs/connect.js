@@ -1,84 +1,113 @@
-import { mirrorRows } from "./ledger.js";
-
-export const endpoint = (url) =>
-  /^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec$/.test(url);
-export const validSecret = (value) => /^[0-9a-f]{64}$/.test(value);
-const problems = {
-  key: "Periksa kode pribadi dan versi skrip Google Sheets.",
-  version: "Perbarui deployment Apps Script Duwit ke versi terbaru.",
-  denied: "Akses bersama ditolak. Periksa koneksi atau minta undangan baru.",
-  invite: "Undangan tidak valid, kedaluwarsa, atau buku sudah berisi dua akun.",
-  occupied:
-    "Tab tujuan berisi data lain. Periksa spreadsheet tanpa menghapus catatan Anda.",
-  conflict:
-    "Ada perubahan dari akun lain. Tutup formulir, ketuk Segarkan lalu ulangi perubahan.",
-  older: "Data spreadsheet lebih baru. Pengiriman dihentikan.",
-  device: "Spreadsheet ini sudah terhubung dengan buku pribadi lain.",
-  format: "Data tidak sesuai. Periksa kembali isian.",
-  noPrices:
-    "Pemilik perlu memasang SERPAPI_KEY di Apps Script untuk mencari harga. Anda tetap bisa mengisi harga manual.",
-  provider: "Pencarian tidak tersedia. Periksa kunci dan kuota SerpApi.",
+import { serverURL } from "./config.js";
+import { randomSecret, proof, seal, sharedKey, openBox } from "./account.js";
+import { uid, newLedger, validateLedger } from "./ledger.js";
+export const available =
+  /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(
+    serverURL,
+  );
+const messages = {
+  setup: "Layanan belum siap. Pemilik perlu menjalankan setupDuwit.",
+  wait: "Tunggu satu menit sebelum meminta kode lagi.",
+  email: "Periksa alamat email.",
+  restricted: "Email ini belum diizinkan oleh pemilik Duwit.",
+  quota: "Kuota email hari ini habis. Coba lagi besok.",
+  code: "Kode salah atau kedaluwarsa. Coba lagi atau minta kode baru.",
+  auth: "Sesi daring berakhir. Verifikasi ulang email di Akun.",
+  unavailable:
+    "Penerima harus sudah terdaftar, tersinkron, dan belum bergabung di buku lain.",
+  self: "Masukkan email pengguna lain.",
+  register: "Sinkronkan akun pribadi dahulu.",
+  room: "Buku bersama tidak tersedia. Segarkan halaman.",
+  size: "Data terlalu besar. Ekspor Excel untuk menyimpan salinan.",
+  full: "Buku ini sudah memiliki dua pengelola.",
+  invite: "Kode tidak berlaku. Periksa email penerima dan minta undangan baru.",
+  conflict: "Catatan sudah berubah di perangkat lain.",
+  last: "Buku bersama perlu satu pengelola.",
 };
-export async function post(url, data) {
-  if (!endpoint(url))
-    throw Error("Periksa URL Apps Script yang berakhir dengan /exec.");
+export async function post(action, fields) {
+  if (!available)
+    throw Error("Layanan email belum diaktifkan oleh pemilik Duwit.");
+  const controller = new AbortController(),
+    timer = setTimeout(() => controller.abort(), 45000);
   let result;
   try {
-    const response = await fetch(url, {
+    const response = await fetch(serverURL, {
       method: "POST",
       credentials: "omit",
-      referrerPolicy: "no-referrer",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      body: JSON.stringify(data),
-      signal: AbortSignal.timeout(45000),
+      body: JSON.stringify({ ...fields, action }),
+      signal: controller.signal,
     });
-    if (!response.ok) throw Error();
     result = await response.json();
   } catch {
     throw Error(
-      "Tidak dapat terhubung. Periksa internet dan deployment Apps Script.",
+      "Layanan belum dapat dijangkau. Periksa internet dan coba lagi.",
     );
+  } finally {
+    clearTimeout(timer);
   }
-  if (result.status !== "ok")
-    throw Error(
-      problems[result.status] ||
-        "Gagal memproses data. Periksa versi Apps Script.",
+  if (result?.status !== "ok")
+    throw Object.assign(
+      Error(
+        messages[result?.status] ||
+          "Layanan belum dapat memproses permintaan. Coba lagi.",
+      ),
+      { status: result?.status },
     );
   return result;
 }
-export function pushPrivate(profile) {
-  const { url, key, book, revision } = profile.mirror;
-  return post(url, {
-    key,
-    book,
-    revision,
-    rows: mirrorRows(profile.personal),
-    assets: profile.personal.assets,
+export const connected = (s) =>
+  available && s?.server === serverURL && !!s.token;
+export const api = (session, email, action, fields = {}) => {
+  if (!connected(session)) throw Error("Buka Akun untuk memverifikasi email.");
+  return post(action, { ...fields, email, token: session.token });
+};
+const wrap = (session, id, secret) =>
+  seal(session.key, session.id + ":" + id, { secret });
+export async function invite(session, email, target, room) {
+  const id = room?.id || uid(),
+    secret = room?.secret || randomSecret();
+  const code = ["DW3", id, randomSecret().slice(0, 32), secret].join(".");
+  const payload = { room: id, target, proof: await proof(code) };
+  if (!room) {
+    payload.wrap = await wrap(session, id, secret);
+    payload.box = await seal(await sharedKey(secret), id, newLedger());
+  }
+  await api(session, email, "invite", payload);
+  return code;
+}
+export async function join(session, email, input) {
+  const code = input.trim();
+  if (!/^DW3\.[a-f0-9-]{36}\.[a-f0-9]{32}\.[a-f0-9]{64}$/.test(code))
+    throw Error("Tempel kode lengkap yang dimulai dengan DW3.");
+  const [, room, , secret] = code.split(".");
+  await api(session, email, "join", {
+    room,
+    proof: await proof(code),
+    wrap: await wrap(session, room, secret),
   });
 }
-export function sharedRequest(profile, op, params = {}) {
-  const { url, token } = profile.pair;
-  const data = {
-    action: "shared",
-    op,
-    account: profile.account,
-    token,
-    ...params,
-  };
-  if (op === "create" && url === profile.mirror.url)
-    data.key = profile.mirror.key;
-  return post(url, data);
-}
-export function inviteCode(url, secret) {
-  return "DW2." + url.split("/")[5] + "." + secret;
-}
-export function parseInvitation(code) {
-  const [, deployment, invite] =
-    code.trim().match(/^DW2\.([a-zA-Z0-9_-]+)\.([0-9a-f]{64})$/) || [];
-  if (!deployment)
-    throw Error("Salin seluruh kode undangan dari pemilik buku.");
+export async function getRoom(session, email, previous) {
+  const result = await api(session, email, "room", {
+    version: previous?.version,
+    room: previous?.id,
+  });
+  if (!result.room) return null;
+  if (result.unchanged) return { ...previous, paired: result.paired };
+  const id = result.room;
+  const { secret } = await openBox(
+    session.key,
+    session.id + ":" + id,
+    result.wrap,
+  );
+  const key = await sharedKey(secret);
+  const ledger = validateLedger(await openBox(key, id, result.snapshot.box));
   return {
-    url: "https://script.google.com/macros/s/" + deployment + "/exec",
-    invite,
+    id,
+    secret,
+    key,
+    ledger,
+    version: result.snapshot.version,
+    paired: result.paired,
   };
 }

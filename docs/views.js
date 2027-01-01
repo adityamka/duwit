@@ -1,6 +1,6 @@
 import { icon, expense, escape as esc } from "./icons.js";
 import { money, day } from "./model.js";
-import { balances, funds, monthly, walletName } from "./ledger.js";
+import { balances, funds, monthly, hasOpening } from "./ledger.js";
 export const month = () => day().slice(0, 7);
 const dateName = (s, opts) =>
   new Date(s + "T12:00:00").toLocaleDateString("id-ID", opts);
@@ -14,24 +14,36 @@ const heading = (title, to, label = "Lihat semua") =>
   `<div class="heading"><h2>${title}</h2><button data-go="${to}">${label} ${icon("next")}</button></div>`;
 const row = (a, b) =>
   `<div class="item"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
-export function login(signup, old) {
+export function login(mode, old, previous, cloud) {
+  const signup = mode === "signup",
+    migrate = mode === "migrate";
   const password = (name, label) =>
     `<label>${label}<span class="password"><input name="${name}" type="password" required minlength="10" maxlength="128" placeholder="${name === "repeat" ? "Ulangi kata sandi" : "Minimal 10 karakter"}" autocomplete="${signup ? "new" : "current"}-password"><button type="button" aria-label="Tampilkan kata sandi" data-reveal="${name}">${icon("eye")}</button></span></label>`;
   return `<section class="login">
- ${brand}
- <img class="art" src="./art.svg" alt="">
- <h1>${signup ? "Buat akun pribadi" : "Selamat datang kembali"}</h1>
- <p>${signup ? "Catat uang sendiri. Pilih apa yang ingin dibagi." : "Masuk untuk membuka catatan di perangkat ini."}</p>
+ ${brand}<img class="art" src="./art.svg" alt="">
+ <h1>${signup ? "Buat akun pribadi" : migrate ? "Pindahkan akun lama" : "Selamat datang kembali"}</h1>
+ <p>${migrate ? "Pakai nama dan kata sandi lama. Pilih email untuk catatan pribadi Anda." : signup ? "Atur uang sendiri dan kelola dana bersama." : "Masuk untuk membuka catatan Anda."}</p>
  <form id="auth" class="card">
- <label>Nama pengguna<input name="name" placeholder="Misalnya, Aditya" autocomplete="username" required minlength="2" maxlength="30" autocapitalize="none" spellcheck="false"></label>
- ${password("password", "Kata sandi")}
+ ${signup || migrate ? `<label>${migrate ? "Nama pengguna lama" : "Nama panggilan"}<input name="name" placeholder="Misalnya, Aditya" autocomplete="nickname" required minlength="2" maxlength="30"></label>` : ""}
+ <label>Email<input name="email" type="email" autocomplete="username" placeholder="nama@contoh.com" maxlength="254" autocapitalize="none" spellcheck="false" required></label>
+ ${password("password", migrate ? "Kata sandi lama" : "Kata sandi")}
  ${signup ? password("repeat", "Konfirmasi kata sandi") : ""}
- ${signup && old ? '<label class="notice consent"><input type="checkbox" name="claim" required>Saya pemilik catatan lama di perangkat ini. Pindahkan ke akun pribadi saya dan kunci dengan kata sandi ini.</label>' : ""}
- ${signup ? "<small>Ingat kata sandi Anda. Akun tersimpan di perangkat ini dan tidak bisa direset lewat email.</small>" : ""}
+ ${signup && old ? '<label class="notice consent"><input type="checkbox" name="claim" required>Saya pemilik catatan lama di perangkat ini dan ingin memindahkannya ke akun ini.</label>' : ""}
+ <small>${cloud ? "Verifikasi email untuk membuka catatan di perangkat lain." : "Sinkronisasi email belum aktif. Catatan hanya tersimpan di perangkat ini."} Duwit akan tetap masuk sampai Anda keluar.</small>
+ ${signup ? "<small>Simpan kata sandi ini. Tanpanya, catatan terenkripsi tidak bisa dipulihkan.</small>" : ""}
  <p role="alert" id="issue"></p>
- <button class="primary">${icon(signup ? "lock" : "user")}${signup ? "Buat akun" : "Masuk"}</button>
- </form><button class="link" data-do="toggleLogin">${signup ? "Sudah punya akun? Masuk" : "Belum punya akun? Daftar"}</button></section>`;
+ <button class="primary">${icon(signup ? "lock" : "user")}${signup ? "Buat akun" : migrate ? "Pindahkan catatan" : "Masuk"}</button>
+ </form>
+ ${mode !== "login" ? action("login", "Sudah punya akun? Masuk", "link") : ""}
+ ${!signup ? action("signup", "Belum punya akun? Daftar", "link") : ""}
+ ${!migrate && previous ? action("migrate", "Masuk dengan akun lama", "link") : ""}
+ </section>`;
 }
+export const verifyForm = (
+  email,
+) => `<p>Kami mengirim kode ke <strong>${esc(email)}</strong>. Periksa juga folder spam. Kode berlaku 10 menit.</p>
+ <label>Kode verifikasi<input name="code" placeholder="8 karakter" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" maxlength="8" minlength="8"></label>`;
+
 export function header(user, shared) {
   return `<div class="split">${brand}<button class="profile" data-go="account"><span>${esc(user.name)}</span>${icon("user")}</button></div>
  <div class="tabs"><button aria-pressed="${!shared}" data-space="private">${icon("lock")}Pribadi</button><button aria-pressed="${shared}" data-space="shared">${icon("users")}Duwit Bersama</button></div>`;
@@ -52,7 +64,7 @@ export function nav(page) {
 }
 export function entries(book, rows, hidden = false) {
   if (!rows.length)
-    return `<section class="card empty"><span class="symbol">${icon("file")}</span><h3>Belum ada transaksi</h3><p>Mulai dari uang yang sudah Anda miliki.</p>${action("opening", "Catat saldo awal", "link", "plus")}</section>`;
+    return `<section class="card empty"><span class="symbol">${icon("file")}</span><h3>Belum ada transaksi</h3><p>Catatan dari Beranda akan muncul di sini.</p></section>`;
   return (
     '<div class="card entries">' +
     rows
@@ -81,8 +93,12 @@ export function home(book, hidden, shared) {
  <div class="breakdown"><span>Uang ${display(totals.cash)}</span> · <span>Aset ${display(totals.assets)}</span></div>
  <div class="money"><div><span class="row">${icon("down")}Pemasukan</span><b>${display(income)}</b></div><div><span class="row">${icon("up")}Pengeluaran</span><b>${display(spent)}</b></div></div>
  <div class="period">Arus kas · ${monthName(month())}</div></section>
- <div class="action">${action("new", "Catat", "primary", "plus")}${action("photo", "Foto struk", "secondary", "camera")}</div>
- ${!book.rows.length && !book.assets.length ? `<div class="starter"><div><h3>Baru mulai?</h3><p>Masukkan saldo pertama Anda.</p></div>${action("opening", "Saldo awal", "link", "plus")}</div>` : ""}
+ <div class="action">
+ <button data-do="expense" class="primary">${icon("up")}Catat Pengeluaran${icon("next")}</button>
+ <button data-do="income" class="receive">${icon("down")}Catat Pemasukan${icon("next")}</button>
+ <button data-do="photo" class="secondary">${icon("camera")}Foto Struk${icon("next")}</button>
+ </div>
+ ${!hasOpening(book) ? `<div class="starter"><div><h3>Uang yang sudah ada</h3><p>Isi sekali, ubah di Riwayat.</p></div>${action("opening", "Saldo awal", "link", "plus")}</div>` : ""}
  ${heading("Dana & aset", "funds", "Kelola")}
  <section class="card funds">${Object.entries(funds)
    .map(([k, label]) => {
@@ -159,32 +175,32 @@ export function reports(book, period) {
      .join("") || "<p>Belum ada catatan.</p>"
  }</section>`;
 }
-export const guide =
-  '<a class="link" href="https://github.com/adityamka/duwit#google-sheets" target="_blank" rel="noopener noreferrer">Panduan menghubungkan Google Sheets ↗</a>';
-export function sharedStart(user) {
-  return `<section class="card empty stack"><span class="symbol warm">${icon("users")}</span><h1>Duwit Bersama</h1><p>Kelola satu buku untuk dua akun. Hanya transaksi, anggaran, platform, dan aset yang dicatat di sini yang bisa dilihat bersama.</p>
+export function sharedStart(ready, cloud, loading, error) {
+  return `<section class="card empty stack"><span class="symbol warm">${icon("users")}</span><h1>Duwit Bersama</h1>
+ <p>Catat pengeluaran dan kelola dana berdua. Kedua akun bisa menambah, mengubah, dan menghapus isi buku bersama. Buku pribadi tetap terpisah.</p>
  ${
-   user.pair
-     ? `<p id="pairError" role="alert">Menghubungkan…</p>${action("refresh", "Coba lagi", "primary", "refresh")}${action("forget", "Lepas koneksi di perangkat ini", "link")}`
-     : `
- ${user.mirror.url ? action("create", "Buat buku bersama", "primary", "plus") : action("connect", "Hubungkan Google Sheets", "primary", "cloud")}
- ${action("join", "Saya punya undangan", "secondary", "users")}
- <small>Pemilik menghubungkan spreadsheet pribadi sekali saja. Akun kedua cukup memasukkan kode undangan.</small>${guide}`
+   loading
+     ? '<p role="status" aria-busy="true">Membuka buku bersama…</p>'
+     : error
+       ? `<p id="pairError" role="alert">${esc(error)}</p>${action("refresh", "Coba lagi", "secondary", "refresh")}`
+       : `${action("invite", "Buat undangan", "primary", "plus")}${action("join", "Saya punya undangan", "secondary", "users")}
+ ${ready ? "<small>Undang satu orang yang sudah terdaftar di Duwit.</small>" : cloud ? action("account", "Buka Akun untuk verifikasi email", "link") : "<small>Pemilik Duwit perlu mengaktifkan layanan email agar undangan dapat digunakan.</small>"}`
  }
  </section>`;
 }
-export function accountPage(user, room, shared) {
-  const online = !!user.mirror.url;
+export function accountPage(user, room, shared, ready, cloud) {
   return `<div class="split"><h1>Akun</h1>${action("logout", "Keluar", "link", "lock")}</div>
- <div class="card stack"><h2>${esc(user.name)}</h2><p>Akun pribadi di perangkat ini. Duwit terkunci saat dibuka ulang atau setelah 5 menit tanpa aktivitas.</p></div>
+ <div class="card stack identity"><h2>${esc(user.name)}</h2><p>${esc(user.email)}</p><small>Duwit tetap masuk di perangkat ini. Keluar sebelum meminjamkan perangkat.</small></div>
  ${
    shared
-     ? `<div class="card stack"><h2>Duwit Bersama</h2><p>${room.paired ? "2 dari 2 akun terhubung" : "Hanya Anda. Undang satu orang untuk mengelola buku ini."}</p>
- ${room.owner ? (!room.paired ? action("invite", "Buat undangan", "primary", "users") : "") + action("revoke", room.paired ? "Cabut akses pasangan" : "Batalkan undangan", "danger") : action("leave", "Keluar dari buku bersama", "danger")}</div>`
-     : `<section class="card stack"><h2>Google Sheets pribadi</h2><p id="status"></p>${online ? action("sync", "Sinkronkan sekarang", "primary", "refresh") + action("disconnect", "Putuskan koneksi", "danger") : action("connect", "Hubungkan spreadsheet", "primary", "cloud")}
- <p>Satu arah dari perangkat ke spreadsheet pribadi Anda. Jangan berikan tautan edit atau kode pribadi kepada pasangan.</p>${guide}</section>`
+     ? `<section class="card stack"><h2>Duwit Bersama</h2><p>${room.paired ? "Dua pengelola dengan akses yang sama." : "Anda pengelola pertama. Undang satu pengguna lain."}</p>
+ ${room.paired ? action("leave", "Keluar dari buku bersama", "danger") : action("invite", "Buat undangan", "primary", "users") + action("cancel", "Batalkan undangan", "secondary")}</section>`
+     : `<section class="card stack"><h2 class="row">${icon("cloud")}Penyimpanan pribadi</h2><p role="status" id="status"></p>
+ ${ready ? action("sync", "Sinkronkan sekarang", "primary", "refresh") : cloud ? action("verify", "Verifikasi email", "primary", "user") : ""}
+ <div id="resolve" hidden>${action("resolve", "Tinjau dua versi", "secondary", "refresh")}</div></section>`
  }
  <section class="card stack"><h2>Data ${shared ? "bersama" : "pribadi"}</h2>
- ${action("csv", "Unduh transaksi CSV", "secondary", "file")}${action("exportAssets", "Unduh aset CSV", "secondary", "assets")}${action("reminder", "Buat pengingat kalender", "secondary", "history")}
- <p>Simpan CSV di tempat aman. Catatan pribadi akan hilang jika data situs dihapus. Kata sandi tidak dapat dipulihkan.</p></section>`;
+ ${action("excel", "Ekspor Excel (.xlsx)", "secondary", "file")}
+ <p>File Excel berisi catatan buku ini tanpa kata sandi. Di iPhone, pilih Simpan ke File.</p>
+ ${action("reminder", "Buat pengingat kalender", "secondary", "history")}</section>`;
 }

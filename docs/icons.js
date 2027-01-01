@@ -48,7 +48,7 @@ export const expense = [
     "Pendidikan",
     "Lainnya",
   ],
-  income = ["Gaji", "Usaha", "Bonus", "Saldo awal", "Lain-lain"];
+  income = ["Gaji", "Usaha", "Bonus", "Lain-lain"];
 export const escape = (s) =>
   String(s)
     .replaceAll("&", "&amp;")
