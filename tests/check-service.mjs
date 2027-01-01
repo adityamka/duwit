@@ -38,16 +38,20 @@ const google = await fetch(serverURL, {
   signal: AbortSignal.timeout(45000),
 });
 const config = await google.json().catch(() => null);
+// Make the result visible to the owner on the workflow summary without
+// revealing OAuth client IDs, state or any user data.
+const report = (message) =>
+  console.log("::notice title=Google Duwit::" + message);
 if (config?.status === "email")
-  console.log("Google sign-in pending: update the Apps Script deployment.");
+  report(
+    "Perbarui kode dan versi deployment Apps Script untuk mengaktifkan Google.",
+  );
 else if (config?.status === "googleSetup")
-  console.log("Google sign-in pending: set the OAuth client properties.");
+  report("Lengkapi pengaturan OAuth di Script properties.");
 else if (
   config?.status === "ok" &&
   /^[\w-]+\.apps\.googleusercontent\.com$/.test(config.client) &&
   /^[a-f0-9]{64}$/.test(config.state)
 )
-  console.log(
-    "Google sign-in configuration detected. A live sign-in still needs user consent.",
-  );
+  report("Konfigurasi Google terdeteksi. Uji masuk langsung dengan akun Anda.");
 else throw Error("Unexpected Google sign-in configuration response.");
