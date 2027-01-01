@@ -2,7 +2,7 @@
 
 [**Buka Duwit di Safari**](https://adityamka.github.io/duwit/) · [Aktivasi layanan akun oleh pemilik](server/README.md)
 
-Duwit membantu Anda mencatat uang, anggaran, dan barang di iPhone. Pilih **Pribadi** untuk catatan sendiri atau **Duwit Bersama** untuk buku yang dikelola dua akun. Aplikasi web ini bisa dipasang tanpa Mac, App Store, WhatsApp, atau Google Sheets.
+Duwit membantu Anda mencatat uang, anggaran, dan barang di iPhone. Pilih **Duwit Pribadi** untuk catatan sendiri atau **Duwit Bersama** untuk buku yang dikelola dua akun. Aplikasi web ini bisa dipasang tanpa Mac, App Store, WhatsApp, atau Google Sheets.
 
 ## Mulai dari sini
 
@@ -13,6 +13,18 @@ Duwit membantu Anda mencatat uang, anggaran, dan barang di iPhone. Pilih **Priba
 5. **Periksa Akun → Penyimpanan pribadi**. Jika tertulis hanya di perangkat ini, perubahan belum tersedia di perangkat lain. Pemilik aplikasi perlu mengikuti [panduan aktivasi satu kali di Windows](server/README.md). Setelah layanan tersedia, pilih **Verifikasi email**, lalu masukkan kode dari kotak masuk. Kode berlaku 10 menit. Tunggu status **Tersinkron dengan akun email Anda**.
 6. Untuk membuka buku yang sama di perangkat lain, pilih **Sudah punya akun? Masuk** dengan email dan kata sandi yang sama. Masukkan kode email jika diminta. Jangan membuat akun kedua dengan email tersebut.
 7. Duwit mengingat sesi pada perangkat dan browser yang sama jika penyimpanan tersedia. Orang yang memegang perangkat terbuka dapat membaca catatan Anda. Gunakan kunci layar dan ketuk **Akun → Keluar** sebelum meminjamkan perangkat.
+
+## Masuk atau daftar dengan Google
+
+Pilih **Masuk dengan Google** atau **Daftar dengan Google**. Pilih alamat Gmail atau Google Workspace yang sama dengan akun Duwit Anda untuk membuka buku lama. Google memverifikasi alamat email. Masukkan kata sandi **Duwit** untuk membuka buku terenkripsi, atau buat kata sandi Duwit untuk akun baru. Sesi disimpan seperti pada proses masuk melalui email.
+
+Jika Google kembali ke Safari di jendela terpisah, ketuk **Buat kode penghubung**, lalu kembali ke ikon Duwit dan masukkan kode dalam dua menit. Jangan bagikan kode kepada siapa pun. Jika pemilik aplikasi belum melakukan [aktivasi Google](server/GOOGLE.md), gunakan formulir email seperti biasa.
+
+## Mengubah wallpaper kartu saldo
+
+1. Buka **Duwit Pribadi** atau **Duwit Bersama** di Beranda. Ketuk ikon gambar di samping ikon mata pada kartu total kekayaan.
+2. Pilih **Bukit**, **Senja**, **Malam**, atau **Pilih foto dari galeri**. Periksa pratinjau lalu ketuk **Simpan wallpaper**. Untuk menghapus gambar, pilih **Bawaan** lalu simpan.
+3. Wallpaper disimpan dalam buku terenkripsi dan disinkronkan bersama catatan. Kedua pengelola dapat melihat dan mengganti wallpaper buku bersama. Foto dipotong di tengah dan diperkecil di perangkat. Foto asli dan informasi kamera tidak ikut disimpan. Wallpaper tidak disertakan dalam ekspor Excel.
 
 ## Pencatatan
 
@@ -33,7 +45,7 @@ Kedua pengguna memerlukan email berbeda yang sudah diverifikasi dan akun pribadi
 
 ## Ekspor dan privasi
 
-Pilih **Pribadi** atau **Duwit Bersama**, lalu **Akun → Ekspor Excel (.xlsx)**. Simpan file ke File di iPhone atau folder pribadi di Windows. File berisi Ringkasan, Transaksi, Dana, Aset, dan Anggaran dari buku yang dipilih. Excel ini tidak dienkripsi dan belum bisa diimpor kembali ke Duwit.
+Pilih **Duwit Pribadi** atau **Duwit Bersama**, lalu **Akun → Ekspor Excel (.xlsx)**. Simpan file ke File di iPhone atau folder pribadi di Windows. File berisi Ringkasan, Transaksi, Dana, Aset, dan Anggaran dari buku yang dipilih. Excel ini tidak dienkripsi dan belum bisa diimpor kembali ke Duwit.
 
 Buku pribadi dapat digunakan tanpa internet setelah aplikasi selesai dimuat. Saat sinkronisasi aktif, salinan dikirim ketika koneksi tersedia dan aplikasi terbuka. Jika dua perangkat menyimpan versi berbeda, pilih **Akun → Tinjau dua versi** dan ekspor keduanya sebelum memilih satu. Penggabungan tidak berlangsung otomatis.
 

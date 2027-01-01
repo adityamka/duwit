@@ -6,6 +6,15 @@ export const available =
     serverURL,
   );
 const messages = {
+  googleSetup:
+    "Masuk dengan Google belum aktif. Gunakan email untuk sementara.",
+  googleToken:
+    "Verifikasi Google gagal. Coba masuk lagi atau gunakan kode email.",
+  googleIdentity:
+    "Akun ini perlu verifikasi melalui email. Pilih masuk dengan email.",
+  googleState:
+    "Sesi Google sudah tidak berlaku. Silakan mulai lagi dari Duwit.",
+  googleTicket: "Kode penghubung salah atau sudah lewat 2 menit. Coba kembali.",
   setup: "Layanan belum siap. Pemilik perlu menjalankan setupDuwit.",
   wait: "Tunggu satu menit sebelum meminta kode lagi.",
   email: "Periksa alamat email.",

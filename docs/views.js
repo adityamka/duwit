@@ -14,7 +14,15 @@ const heading = (title, to, label = "Lihat semua") =>
   `<div class="heading"><h2>${title}</h2><button data-go="${to}">${label} ${icon("next")}</button></div>`;
 const row = (a, b) =>
   `<div class="item"><span>${esc(a)}</span><b>${esc(b)}</b></div>`;
-export function login(mode, old, previous, cloud) {
+const googleButton = (
+  signup,
+) => `<button class="google-sign" data-do="google" data-mode="${signup ? "signup" : "login"}" type="button">
+<svg aria-hidden="true" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5Z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65Z"/><path fill="#FBBC05" d="M10.53 28.59a14.52 14.52 0 0 1 0-9.18l-7.97-6.19A23.92 23.92 0 0 0 0 24c0 3.87.92 7.53 2.56 10.78z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.91 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.97 6.19C6.51 42.62 14.62 48 24 48Z"/></svg>
+${signup ? "Daftar" : "Masuk"} dengan Google</button>
+<div id="google-message" role="status" hidden></div>
+<div class="separator">atau gunakan email</div>`;
+
+export function login(mode, old, previous, cloud, googleEmail = "") {
   const signup = mode === "signup",
     migrate = mode === "migrate";
   const password = (name, label) =>
@@ -22,20 +30,21 @@ export function login(mode, old, previous, cloud) {
   return `<section class="login">
  ${brand}<img class="art" src="./art.svg" alt="">
  <h1>${signup ? "Buat akun pribadi" : migrate ? "Pindahkan akun lama" : "Selamat datang kembali"}</h1>
- <p>${migrate ? "Pakai nama dan kata sandi lama. Pilih email untuk catatan pribadi Anda." : signup ? "Atur uang sendiri dan kelola dana bersama." : "Masuk untuk membuka catatan Anda."}</p>
+ <p>${googleEmail ? (signup ? "Buat kata sandi Duwit untuk mengenkripsi catatan." : "Masukkan kata sandi Duwit untuk membuka catatan terenkripsi.") : migrate ? "Pakai nama dan kata sandi lama. Pilih email untuk catatan pribadi Anda." : signup ? "Atur uang sendiri dan kelola dana bersama." : "Masuk untuk membuka catatan Anda."}</p>
  <form id="auth" class="card">
+ ${cloud && !migrate && !googleEmail ? googleButton(signup) : ""}
  ${signup || migrate ? `<label>${migrate ? "Nama pengguna lama" : "Nama panggilan"}<input name="name" placeholder="Misalnya, Aditya" autocomplete="nickname" required minlength="2" maxlength="30"></label>` : ""}
- <label>Email<input name="email" type="email" autocomplete="username" placeholder="nama@contoh.com" maxlength="254" autocapitalize="none" spellcheck="false" required></label>
- ${password("password", migrate ? "Kata sandi lama" : "Kata sandi")}
+ <label>${googleEmail ? "Email Google terverifikasi" : "Email"}<input name="email" type="email" ${googleEmail ? `readonly value="${esc(googleEmail)}"` : ""} autocomplete="username" placeholder="nama@contoh.com" maxlength="254" autocapitalize="none" spellcheck="false" required></label>
+ ${password("password", migrate ? "Kata sandi lama" : googleEmail ? "Kata sandi Duwit" : "Kata sandi")}
  ${signup ? password("repeat", "Konfirmasi kata sandi") : ""}
  ${signup && old ? '<label class="notice consent"><input type="checkbox" name="claim" required>Saya pemilik catatan lama di perangkat ini dan ingin memindahkannya ke akun ini.</label>' : ""}
- <small>${cloud ? "Verifikasi email untuk membuka catatan di perangkat lain." : "Sinkronisasi email belum aktif. Catatan hanya tersimpan di perangkat ini."} Duwit akan tetap masuk sampai Anda keluar.</small>
+ <small>${googleEmail ? "Jangan masukkan kata sandi Google di sini." : cloud ? "Verifikasi email untuk membuka catatan di perangkat lain." : "Sinkronisasi email belum aktif. Catatan hanya tersimpan di perangkat ini."} Duwit akan tetap masuk sampai Anda keluar.</small>
  ${signup ? "<small>Simpan kata sandi ini. Tanpanya, catatan terenkripsi tidak bisa dipulihkan.</small>" : ""}
  <p role="alert" id="issue"></p>
  <button class="primary">${icon(signup ? "lock" : "user")}${signup ? "Buat akun" : migrate ? "Pindahkan catatan" : "Masuk"}</button>
  </form>
- ${mode !== "login" ? action("login", "Sudah punya akun? Masuk", "link") : ""}
- ${!signup ? action("signup", "Belum punya akun? Daftar", "link") : ""}
+ ${googleEmail ? action("login", "Gunakan akun lain", "link") : mode !== "login" ? action("login", "Sudah punya akun? Masuk", "link") : ""}
+ ${!signup && !googleEmail ? action("signup", "Belum punya akun? Daftar", "link") : ""}
  ${!migrate && previous ? action("migrate", "Masuk dengan akun lama", "link") : ""}
  </section>`;
 }
@@ -46,7 +55,7 @@ export const verifyForm = (
 
 export function header(user, shared) {
   return `<div class="split">${brand}<button class="profile" data-go="account"><span>${esc(user.name)}</span>${icon("user")}</button></div>
- <div class="tabs"><button aria-pressed="${!shared}" data-space="private">${icon("lock")}Pribadi</button><button aria-pressed="${shared}" data-space="shared">${icon("users")}Duwit Bersama</button></div>`;
+ <div class="tabs"><button aria-pressed="${!shared}" data-space="private">${icon("lock")}Duwit Pribadi</button><button aria-pressed="${shared}" data-space="shared">${icon("users")}Duwit Bersama</button></div>`;
 }
 export function nav(page) {
   return Object.entries({
@@ -88,7 +97,7 @@ export function home(book, hidden, shared) {
     { spent, income, limit } = monthly(book, month());
   const display = (n) => (hidden ? "••••••" : money(n));
   return `<section class="hero ${shared ? "together" : ""}">
- <div class="split"><span>Total kekayaan ${shared ? "bersama" : "pribadi"}</span><button aria-label="Tampilkan atau sembunyikan saldo" data-do="eye">${icon(hidden ? "off" : "eye")}</button></div>
+ <div class="split"><span>Total kekayaan ${shared ? "bersama" : "pribadi"}</span><div class="row hero-tools"><button aria-label="Ubah wallpaper" title="Ubah wallpaper" data-do="wallpaper">${icon("picture")}</button><button aria-label="Tampilkan atau sembunyikan saldo" data-do="eye">${icon(hidden ? "off" : "eye")}</button></div></div>
  <h1>${display(totals.total)}</h1>
  <div class="breakdown"><span>Uang ${display(totals.cash)}</span> · <span>Aset ${display(totals.assets)}</span></div>
  <div class="money"><div><span class="row">${icon("down")}Pemasukan</span><b>${display(income)}</b></div><div><span class="row">${icon("up")}Pengeluaran</span><b>${display(spent)}</b></div></div>

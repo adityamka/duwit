@@ -1,3 +1,11 @@
+import {
+  startGoogle,
+  pendingGoogle,
+  exchangeGoogle,
+  googleCallback,
+  clearGoogle,
+} from "./google.js";
+import { themes, paint, compressPhoto } from "./wallpaper.js";
 import { money, day, amount, readTotal } from "./model.js";
 import { escape as esc, icon, expense, income } from "./icons.js";
 import {
@@ -156,7 +164,108 @@ function formHandler(apply) {
     }
   };
 }
+async function chooseGoogle(button) {
+  if (loginBusy) return;
+  loginBusy = true;
+  button.disabled = true;
+  const feedback = $("#google-message");
+  feedback.hidden = false;
+  feedback.textContent = "Menghubungkan ke Google…";
+  try {
+    const url = await startGoogle(button.dataset.mode);
+    showPendingGoogle(pendingGoogle());
+    location.assign(url);
+  } catch (e) {
+    if (e.status === "email" || e.status === "googleSetup") {
+      feedback.innerHTML = `Masuk dengan Google belum diaktifkan oleh pemilik Duwit. Gunakan email di bawah. <a href="https://github.com/adityamka/duwit/blob/main/server/GOOGLE.md" target="_blank" rel="noopener noreferrer">Panduan aktivasi</a>`;
+    } else feedback.textContent = e.message;
+  } finally {
+    loginBusy = false;
+    button.disabled = false;
+  }
+}
+function googleUnlock({ email, token, snapshot }) {
+  email = address(email);
+  const local = isLocal(email);
+  const create = !local && !snapshot;
+  main.innerHTML = login(
+    create ? "signup" : "login",
+    hasLegacy(),
+    false,
+    true,
+    email,
+  );
+  formHandler(async (f) => {
+    let account;
+    if (local) {
+      account = await unlock(email, f.password);
+      if (snapshot && snapshot.box.salt !== account.session.salt)
+        throw Error(
+          "Akun di perangkat ini berbeda. Masuk dengan email dan ekspor data lokal terlebih dahulu.",
+        );
+    } else if (snapshot) {
+      account = await recover(email, f.password, snapshot);
+    } else {
+      if (f.repeat !== f.password) throw Error("Kedua kata sandi harus sama.");
+      if (hasLegacy() && !f.claim)
+        throw Error("Konfirmasi kepemilikan catatan lama.");
+      account = await register({ ...f, email });
+    }
+    await enter(account, token);
+  });
+}
+function showPendingGoogle(pending) {
+  main.innerHTML = `<section class="login">${brand}<h1>Lanjutkan dari Google</h1>
+ <p>Jika Google terbuka di Safari terpisah, masukkan kode penghubung dari jendela tersebut.</p>
+ <form id="auth" class="card">
+ <label>Kode penghubung<input name="ticket" autocapitalize="off" spellcheck="false" required minlength="12" maxlength="12" placeholder="12 karakter"></label>
+ <p id="issue" role="alert"></p><button class="primary">Lanjutkan</button></form>
+ ${action(pending.mode, "Kembali", "link")}</section>`;
+  formHandler(async (f) => {
+    const result = await exchangeGoogle({
+      state: pending.state,
+      ticket: f.ticket.trim().toLowerCase(),
+    });
+    googleUnlock(result);
+  });
+}
+function showHandoff({ state, code }) {
+  main.innerHTML = `<section class="login">${brand}<h1>Kembali ke Duwit</h1>
+ <p>Gunakan langkah ini hanya jika Anda sendiri baru memilih Google dari aplikasi Duwit di perangkat ini.</p>
+ <form id="auth" class="card">
+ <p id="issue" role="alert"></p><button class="primary">Buat kode penghubung</button></form>
+ ${action("login", "Batal", "link")}</section>`;
+  formHandler(async () => {
+    const { ticket } = await post("googleHandoff", { state, code });
+    $("#auth").innerHTML =
+      `<label>Kode penghubung<input readonly value="${esc(ticket)}"></label><p>Kembali ke ikon Duwit dan masukkan kode ini dalam 2 menit. Jangan kirim kode kepada siapa pun.</p>`;
+  });
+}
+async function handleGoogle(callback) {
+  const pending = pendingGoogle();
+  if (callback.error || !callback.code) {
+    clearGoogle();
+    showLogin(pending?.mode || "login");
+    issue("Proses Google dibatalkan. Coba lagi atau gunakan email.");
+    return;
+  }
+  if (!pending) return showHandoff(callback);
+  if (callback.state !== pending.state) {
+    showLogin("login");
+    issue("Sesi Google tidak cocok. Mulai kembali dari Duwit.");
+    return;
+  }
+  main.innerHTML = `<section class="login">${brand}<h1>Memeriksa akun Google…</h1></section>`;
+  try {
+    googleUnlock(await exchangeGoogle(callback));
+  } catch (err) {
+    showLogin(pending.mode);
+    issue(err.message);
+  }
+}
+
 function showLogin(mode) {
+  clearGoogle();
   $("header").hidden = $("nav").hidden = true;
   main.innerHTML = login(mode, hasLegacy(), oldAccount(), available);
   window.scrollTo(0, 0);
@@ -319,6 +428,7 @@ function render() {
       `<div class="split"><h1>Riwayat</h1>${action("new", "Catat", "link", "plus")}</div><input id="search" type="search" aria-label="Cari transaksi" placeholder="Cari nama, kategori, atau platform"><div id="found">${entries(b, b.rows)}</div>`,
   };
   main.innerHTML = ribbon + view[page]();
+  if (page === "home") paint($(".hero"), b.wallpaper);
   if ($("#search"))
     $("#search").oninput = (e) => {
       const q = e.target.value.trim().toLowerCase();
@@ -698,7 +808,7 @@ const removeBtn = (type, id) =>
     ? `<button type="button" class="danger" data-remove="${type}" data-id="${id}">Hapus ${{ rows: "transaksi", wallets: "platform", assets: "aset" }[type]}</button>`
     : "";
 const scope = () =>
-  `<p class="scope">${icon(shared ? "users" : "lock")}${shared ? "Duwit Bersama" : "Pribadi"} · ${esc(user.name)}</p>`;
+  `<p class="scope">${icon(shared ? "users" : "lock")}${shared ? "Duwit Bersama" : "Duwit Pribadi"} · ${esc(user.name)}</p>`;
 function editor(
   item = {},
   scan = false,
@@ -806,6 +916,68 @@ function walletEditor(fund, item = {}) {
   );
   sheet.dataset.wallet = item.id || "";
 }
+function wallpaperEditor() {
+  const original = active().wallpaper || "default";
+  let selected = original;
+  modal(
+    "Wallpaper kartu saldo",
+    `<p>${shared ? "Wallpaper Duwit Bersama terlihat oleh kedua pengelola." : "Wallpaper ini hanya terlihat di Duwit Pribadi Anda."}</p>
+  <div class="hero wall-preview ${shared ? "together" : ""}"><div>Total kekayaan ${shared ? "bersama" : "pribadi"}</div><strong>${hidden ? "••••••" : money(balances(active()).total)}</strong></div>
+  <div class="wall-options">${Object.entries(themes)
+    .map(
+      ([key, label]) =>
+        `<button type="button" data-theme="${key}"><span class="wall-tile ${shared ? "together" : ""}">${icon("check")}</span>${label}</button>`,
+    )
+    .join("")}</div>
+  <input type="file" hidden id="background-photo" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif">
+  <button type="button" id="choose-photo" class="secondary">${icon("picture")}Pilih foto dari galeri</button>
+  <small>Foto dipotong di bagian tengah. Pilih Bawaan untuk menghapus wallpaper.</small>`,
+    async () => {
+      if (selected === original) return sheet.close();
+      await change((book) => {
+        if (selected === "default") delete book.wallpaper;
+        else book.wallpaper = selected;
+      }, "Wallpaper disimpan");
+    },
+    "Simpan wallpaper",
+  );
+  const input = $("#background-photo"),
+    save = $("#sheet .submit"),
+    choose = $("#choose-photo");
+  const options = Array.from(sheet.querySelectorAll("[data-theme]"));
+  function preview(value) {
+    selected = value;
+    paint($(".wall-preview"), selected);
+    for (const el of options)
+      el.setAttribute("aria-pressed", String(el.dataset.theme === value));
+    choose.setAttribute("aria-pressed", String(!Object.hasOwn(themes, value)));
+  }
+  for (const el of options) {
+    paint(el.firstElementChild, el.dataset.theme);
+    el.onclick = () => {
+      $("#issue").textContent = "";
+      preview(el.dataset.theme);
+    };
+  }
+  preview(original);
+  choose.onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    input.value = "";
+    for (const el of [...options, choose, save]) el.disabled = true;
+    $("#issue").textContent = "";
+    try {
+      const data = await compressPhoto(file);
+      if (input.isConnected) preview(data);
+    } catch (e) {
+      if (input.isConnected) issue(e.message);
+    } finally {
+      for (const el of [...options, choose, save]) el.disabled = false;
+    }
+  };
+}
+
 function assetEditor(item = {}) {
   modal(
     item.id ? "Ubah aset" : "Tambah aset",
@@ -882,6 +1054,7 @@ const actions = {
       "Unduh pengingat",
     ),
   close: () => sheet.close(),
+  wallpaper: wallpaperEditor,
   eye: () => {
     hidden = !hidden;
     render();
@@ -988,6 +1161,7 @@ document.addEventListener("click", (e) => {
     reveal,
   } = el.dataset;
   if (!session) {
+    if (command === "google") return chooseGoogle(el);
     if (reveal) {
       const input = $("[name=" + reveal + "]");
       input.type = input.type === "password" ? "text" : "password";
@@ -1113,13 +1287,16 @@ if ("serviceWorker" in navigator)
 async function boot() {
   const launch = $("#launch");
   try {
+    const callback = googleCallback();
+    if (callback) return handleGoogle(callback);
     const recent = await restore().catch(() => null);
     if (recent) {
       session = recent.session;
       user = recent.data;
       render();
       sync();
-    } else
+    } else if (pendingGoogle()) showPendingGoogle(pendingGoogle());
+    else
       showLogin(hasAccount() ? "login" : oldAccount() ? "migrate" : "signup");
   } catch {
     main.textContent =

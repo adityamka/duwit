@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 570" preserveAspectRatio="xMidYMid slice">
+ <defs>
+  <linearGradient id="sky" x2=".2" y2="1"><stop stop-color="#358f9b"/><stop offset=".6" stop-color="#ffebba"/></linearGradient>
+  <path id="pine" d="M0 0l-24 56h10l-21 37h17l-28 47h92l-28-47h17L14 56h10z"/>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h900v570H0z"/>
+ <circle fill="#fff1bc" cx="607" cy="164" r="68"/>
+ <path fill="#8cb8a7" d="M0 173l165-96 180 120 81-45 134 86 85-45 44 22 134-92 77 39v270H0"/>
+ <path fill="#519493" d="M0 145l119 80 177-49 140 61 42-11 143 52 135-69 60 8 84-45v310H0"/>
+ <path fill="#22777a" d="M0 385Q87 334 217 365T565 325Q710 246 900 228V570H0"/>
+ <path fill="#155158" d="M0 245Q37 217 255 324T612 420Q790 430 900 368v202H0"/>
+ <g fill="#133f49"><use href="#pine" x="770" y="258"/><use href="#pine" x="845" y="183"/><use href="#pine" x="704" y="282"/><use href="#pine" x="891" y="160"/>
+ <path d="M0 437Q216 488 582 411T900 271V570H0"/></g>
+ <path fill="#0b333d" d="M0 312Q159 401 459 467T900 416V570H0"/>
+</svg>

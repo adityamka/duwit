@@ -22,7 +22,7 @@ jobs:
             if curl -fsSL --max-time 15 "https://adityamka.github.io/duwit/sw.js?rev=$GITHUB_SHA-$attempt" | cmp docs/sw.js -; then break; fi
             sleep 12
           done
-          for asset in index.html app.js style.css model.js views.js account.js icons.js ledger.js connect.js config.js excel.js vendor/fflate.js art.svg sw.js icon.png manifest.webmanifest ocr/ind.traineddata.gz ocr/tesseract-core-lstm.wasm.js; do
+          for asset in index.html app.js style.css model.js views.js account.js icons.js ledger.js connect.js config.js google.js wallpaper.js wallpapers/bukit.svg wallpapers/senja.svg wallpapers/malam.svg excel.js vendor/fflate.js art.svg sw.js icon.png manifest.webmanifest ocr/ind.traineddata.gz ocr/tesseract-core-lstm.wasm.js; do
             curl -fsSL --max-time 30 "https://adityamka.github.io/duwit/$asset?rev=$GITHUB_SHA" | cmp "docs/$asset" -
           done
       - name: Check Apps Script availability without sending email

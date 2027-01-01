@@ -1,3 +1,4 @@
+import { validWallpaper } from "./wallpaper.js";
 export const uid = () => crypto.randomUUID();
 export const funds = {
   hot: "Duwit Panas",
@@ -88,6 +89,7 @@ export function validateLedger(l) {
   const unique = (id) => uuid(id) && !ids.has(id) && ids.add(id);
   if (
     !l ||
+    !validWallpaper(l.wallpaper) ||
     !Array.isArray(l.wallets) ||
     !Array.isArray(l.rows) ||
     !Array.isArray(l.assets) ||
