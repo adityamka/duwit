@@ -6,3 +6,12 @@ node_modules/
 *.log
 *.json
 !package*.json
+!**/Contents.json
+*.xcuserstate
+xcuserdata/
+.DS_Store
+DerivedData/
+*.xcarchive
+*.ipa
+*.p12
+*.mobileprovision

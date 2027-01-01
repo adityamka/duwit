@@ -1,0 +1,22 @@
+name: Duwit iOS
+on:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check bookkeeping
+        run: |
+          swiftc ios/Duwit/Book.swift ios/Tests/Check.swift -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check"
+      - name: Build iOS Simulator
+        run: |
+          xcodebuild -project ios/Duwit.xcodeproj -scheme Duwit -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
