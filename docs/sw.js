@@ -1,4 +1,4 @@
-const version = "duwit-v3-1";
+const version = "duwit-v3-2";
 const files = [
   "./",
   "./index.html",
